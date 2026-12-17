@@ -74,9 +74,6 @@ export const useRestaurant = () => {
   return ctx;
 };
 
-let orderIdCounter = 100;
-let kitchenIdCounter = 10;
-
 const matchesKitchenItem = (tableItem, kitchenItem) => (
   tableItem.id != null
     ? tableItem.id === kitchenItem.id
@@ -336,7 +333,7 @@ export const RestaurantProvider = ({ children }) => {
     const table = tables.find(t => t.id === tableId);
     const existingRounds = (table?.currentOrder || []).map(i => i.round || 1);
     const nextRound = existingRounds.length > 0 ? Math.max(...existingRounds) + 1 : 1;
-    const kitchenOrderId = `KD${String(++kitchenIdCounter).padStart(3, '0')}`;
+    const kitchenOrderId = `KD${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
     const calcItemTotal = (c) => {
       const unitBase = c.basePrice !== undefined ? c.basePrice : c.price;
@@ -454,7 +451,7 @@ export const RestaurantProvider = ({ children }) => {
       deliveryInfo,
       createdAt: now,
     };
-  }, [cart, activeTable, tables, clearCart, addToast]);
+  }, [cart, activeTable, tables, menuRecipes, clearCart, addToast]);
 
   // Kitchen actions
   const startCooking = useCallback((orderId) => {
@@ -689,7 +686,7 @@ export const RestaurantProvider = ({ children }) => {
   }, [bookings, addToast]);
 
   // Restaurant details (domain branding & bank account)
-  const [restaurantInfo, setRestaurantInfo] = useState(RESTAURANT_INFO);
+  const [restaurantInfo, setRestaurantInfo] = usePersistedState('restaurantInfo', RESTAURANT_INFO);
 
   const updateRestaurantInfo = useCallback((newInfo) => {
     setRestaurantInfo(prev => ({ ...prev, ...newInfo }));
