@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   UtensilsCrossed, Eye, EyeOff, Lock, User,
-  Shield, ArrowRight, ArrowLeft, CheckCircle
+  Shield, ArrowLeft
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 
@@ -35,12 +35,6 @@ const LoginView = ({ onLogin, onBackToCustomer }) => {
     setLoading(false);
   };
 
-  const quickFill = (acc) => {
-    setUsername(acc.username);
-    setPassword(acc.password);
-    setError('');
-  };
-
   return (
     <div
       className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden"
@@ -66,36 +60,6 @@ const LoginView = ({ onLogin, onBackToCustomer }) => {
         {/* Card Form */}
         <div className="bg-white rounded-3xl shadow-2xl p-6 sm:p-7 border border-gray-100">
           <form onSubmit={handleLogin} className="flex flex-col gap-4">
-            {/* Quick Fill Demo Accounts */}
-            <div>
-              <p className="text-xs text-gray-400 mb-2 font-medium flex items-center gap-1">
-                <span>⚡</span> Chọn nhanh tài khoản demo để đăng nhập:
-              </p>
-              <div className="flex flex-col gap-1.5">
-                {ADMIN_ACCOUNTS.map(acc => (
-                  <button
-                    type="button"
-                    key={acc.username}
-                    onClick={() => quickFill(acc)}
-                    className="flex items-center justify-between px-3 py-2 bg-gray-50 hover:bg-orange-50 hover:border-orange-200 border border-gray-200 rounded-xl transition-all text-left group"
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm ${
-                        acc.role === 'kitchen' ? 'bg-emerald-100' : 'bg-blue-100'
-                      }`}>
-                        {acc.role === 'kitchen' ? '👨‍🍳' : '💻'}
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-gray-700 group-hover:text-orange-600">{acc.name}</p>
-                        <p className="text-[11px] text-gray-400">{acc.title} · tài khoản: <code className="text-gray-600 font-mono font-bold">{acc.username}</code></p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-orange-400" />
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Username Input */}
             <div>
               <label className="text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5 block">

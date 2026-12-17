@@ -131,7 +131,15 @@ const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
 // =========================================================================
 const AdminApp = ({ user, onLogout }) => {
   const { setCurrentStaff } = useRestaurant();
-  const [activeRole, setActiveRole] = useState(user.role === 'kitchen' ? 'kitchen' : 'pos');
+  const getAllowedRoles = (account) => {
+    if (account.staffRole === 'manager') return ['customer', 'pos', 'kitchen'];
+    if (account.staffRole === 'kitchen' || account.role === 'kitchen') return ['customer', 'kitchen'];
+    return ['customer', 'pos'];
+  };
+
+  const allowedRoles = getAllowedRoles(user);
+  const initialRole = allowedRoles.includes(user.role) ? user.role : allowedRoles[1] || allowedRoles[0];
+  const [activeRole, setActiveRole] = useState(initialRole);
 
   useEffect(() => {
     if (user) {
@@ -139,11 +147,23 @@ const AdminApp = ({ user, onLogout }) => {
     }
   }, [user, setCurrentStaff]);
 
-  const adminRoles = [
+  useEffect(() => {
+    if (!allowedRoles.includes(activeRole)) {
+      setActiveRole(allowedRoles[0]);
+    }
+  }, [activeRole, allowedRoles.join('|')]);
+
+  const allAdminRoles = [
     { id: 'customer', icon: <Smartphone className="w-4 h-4" />, label: 'Khách hàng' },
     { id: 'pos', icon: <Monitor className="w-4 h-4" />, label: user.staffRole === 'manager' ? 'Chủ / Quản lý' : 'Thu ngân' },
     { id: 'kitchen', icon: <ChefHat className="w-4 h-4" />, label: 'Bếp (KDS)' },
   ];
+  const adminRoles = allAdminRoles.filter(role => allowedRoles.includes(role.id));
+  const handleRoleChange = (roleId) => {
+    if (allowedRoles.includes(roleId)) {
+      setActiveRole(roleId);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gray-900 text-white flex flex-col">
@@ -168,7 +188,7 @@ const AdminApp = ({ user, onLogout }) => {
             {adminRoles.map(r => (
               <button
                 key={r.id}
-                onClick={() => setActiveRole(r.id)}
+                onClick={() => handleRoleChange(r.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all btn-press ${
                   activeRole === r.id
                     ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-md'
@@ -216,7 +236,7 @@ const AdminApp = ({ user, onLogout }) => {
         {adminRoles.map(r => (
           <button
             key={r.id}
-            onClick={() => setActiveRole(r.id)}
+            onClick={() => handleRoleChange(r.id)}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl transition-all btn-press mx-1 ${
               activeRole === r.id
                 ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white font-black shadow-lg shadow-orange-500/30'
@@ -236,14 +256,17 @@ const AdminApp = ({ user, onLogout }) => {
 // 3. MAIN ROUTER & APP CONTROLLER
 // =========================================================================
 const AppController = () => {
+  const { staffAccounts } = useRestaurant();
   // Kiểm tra đường dẫn URL hiện tại
   const [isAdminMode, setIsAdminMode] = useState(checkIsAdminUrl);
   
-  // Tài khoản Admin đã đăng nhập (lưu vào localStorage để không bị văng khi F5)
+  // Phiên nội bộ chỉ tồn tại trong tab; lấy lại tài khoản chuẩn để tránh sửa vai trò qua storage
   const [adminUser, setAdminUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('restaurant_admin_user');
-      return saved ? JSON.parse(saved) : null;
+      const saved = sessionStorage.getItem('restaurant_admin_user');
+      if (!saved) return null;
+      const savedUser = JSON.parse(saved);
+      return staffAccounts.find(account => account.username === savedUser?.username) || null;
     } catch {
       return null;
     }
@@ -278,9 +301,11 @@ const AppController = () => {
   const handleAdminLogin = (account) => {
     setAdminUser(account);
     try {
-      localStorage.setItem('restaurant_admin_user', JSON.stringify(account));
+      sessionStorage.setItem('restaurant_admin_user', JSON.stringify({
+        username: account.username,
+      }));
     } catch (e) {
-      console.warn('Cannot write localStorage', e);
+      console.warn('Cannot write sessionStorage', e);
     }
   };
 
@@ -288,9 +313,9 @@ const AppController = () => {
   const handleAdminLogout = () => {
     setAdminUser(null);
     try {
-      localStorage.removeItem('restaurant_admin_user');
+      sessionStorage.removeItem('restaurant_admin_user');
     } catch (e) {
-      console.warn('Cannot clear localStorage', e);
+      console.warn('Cannot clear sessionStorage', e);
     }
   };
 
