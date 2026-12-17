@@ -7,8 +7,9 @@ import BookingView from './views/BookingView';
 import POSDashboard from './views/POSDashboard';
 import KitchenDisplay from './views/KitchenDisplay';
 import FloatingContactWidget from './components/FloatingContactWidget';
+import { getAppBaseUrl } from './utils/appBaseUrl';
 import { t } from './data/i18n';
-import { UtensilsCrossed, ExternalLink, LogOut, Shield, Smartphone, Calendar, ChefHat, Monitor } from 'lucide-react';
+import { UtensilsCrossed, LogOut, Shield, Smartphone, Calendar, ChefHat, Monitor } from 'lucide-react';
 import './index.css';
 
 // Kiểm tra xem URL có thuộc phân hệ Quản trị / Nhân viên hay không
@@ -29,7 +30,7 @@ const checkIsAdminUrl = () => {
 // =========================================================================
 // 1. PHÂN HỆ KHÁCH HÀNG (ĐỘC LẬP HOÀN TOÀN - KHÔNG CÓ ADMIN / NHÂN VIÊN)
 // =========================================================================
-const CustomerApp = ({ onGoToAdmin }) => {
+const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
   const { customerPrefs } = useRestaurant();
   const { lang, darkMode, largeText } = customerPrefs || { lang: 'vi', darkMode: false, largeText: false };
 
@@ -110,10 +111,10 @@ const CustomerApp = ({ onGoToAdmin }) => {
               type="button"
               onClick={onGoToAdmin}
               className="inline-flex items-center gap-1 text-[11px] text-gray-400 hover:text-orange-500 hover:underline transition-colors"
-              title="Chỉ dành cho nhân viên nhà hàng"
+              title={isStaffLoggedIn ? 'Quay lại khu vực nhân viên' : 'Chỉ dành cho nhân viên nhà hàng'}
             >
               <Shield className="w-3 h-3" />
-              Dành cho Quản lý & Thu ngân
+              {isStaffLoggedIn ? 'Quay lại khu vực nhân viên' : 'Dành cho Quản lý & Thu ngân'}
             </button>
           </div>
         </div>
@@ -128,7 +129,7 @@ const CustomerApp = ({ onGoToAdmin }) => {
 // =========================================================================
 // 2. PHÂN HỆ QUẢN TRỊ & ĐIỀU PHỐI (ADMIN, THU NGÂN POS, BẾP & BAR KDS)
 // =========================================================================
-const AdminApp = ({ user, onLogout, onSwitchToCustomer }) => {
+const AdminApp = ({ user, onLogout }) => {
   const { setCurrentStaff } = useRestaurant();
   const [activeRole, setActiveRole] = useState(user.role === 'kitchen' ? 'kitchen' : 'pos');
 
@@ -139,13 +140,10 @@ const AdminApp = ({ user, onLogout, onSwitchToCustomer }) => {
   }, [user, setCurrentStaff]);
 
   const adminRoles = [
-    { id: 'pos',     icon: <Monitor className="w-4 h-4" />,  label: 'POS / Thu ngân' },
-    { id: 'kitchen', icon: <ChefHat className="w-4 h-4" />,  label: 'Màn hình Bếp (KDS)' },
+    { id: 'customer', icon: <Smartphone className="w-4 h-4" />, label: 'Khách hàng' },
+    { id: 'pos', icon: <Monitor className="w-4 h-4" />, label: user.staffRole === 'manager' ? 'Chủ / Quản lý' : 'Thu ngân' },
+    { id: 'kitchen', icon: <ChefHat className="w-4 h-4" />, label: 'Bếp (KDS)' },
   ];
-
-  const openCustomerDemoTab = () => {
-    window.open('/?table=5&token=tok_b05_secure_7b31&view=qr', '_blank');
-  };
 
   return (
     <div className="min-h-screen bg-gray-900 text-white flex flex-col">
@@ -186,23 +184,6 @@ const AdminApp = ({ user, onLogout, onSwitchToCustomer }) => {
           {/* Action buttons */}
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             <button
-              onClick={openCustomerDemoTab}
-              className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-300 rounded-xl text-[10px] sm:text-xs font-bold transition-all btn-press"
-              title="Mở giao diện khách trong tab mới"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Trang Khách</span>
-              <ExternalLink className="w-3 h-3 opacity-60" />
-            </button>
-
-            <button
-              onClick={onSwitchToCustomer}
-              className="text-[10px] sm:text-xs font-bold px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-white/10 text-gray-300 hover:text-white hover:bg-white/20 transition-all btn-press"
-            >
-              Về Khách
-            </button>
-
-            <button
               onClick={onLogout}
               className="flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-all btn-press"
             >
@@ -215,7 +196,16 @@ const AdminApp = ({ user, onLogout, onSwitchToCustomer }) => {
 
       {/* Main View Area */}
       <div className="flex-1 pt-[48px] sm:pt-[54px]">
-        {activeRole === 'pos' ? <POSDashboard user={user} /> : <KitchenDisplay />}
+        {activeRole === 'customer' ? (
+          <CustomerApp
+            isStaffLoggedIn
+            onGoToAdmin={() => setActiveRole('pos')}
+          />
+        ) : activeRole === 'pos' ? (
+          <POSDashboard user={user} />
+        ) : (
+          <KitchenDisplay />
+        )}
       </div>
 
       {/* Mobile Bottom Navigation Bar (Đặc biệt cho màn hình điện thoại) */}
@@ -280,7 +270,7 @@ const AppController = () => {
 
   // Quay lại phân hệ Khách hàng
   const handleBackToCustomer = () => {
-    window.history.pushState(null, '', '/');
+    window.history.pushState(null, '', `${getAppBaseUrl()}/`);
     setIsAdminMode(false);
   };
 
@@ -334,7 +324,10 @@ const AppController = () => {
   return (
     <>
       <ToastContainer />
-      <CustomerApp onGoToAdmin={handleGoToAdmin} />
+      <CustomerApp
+        onGoToAdmin={handleGoToAdmin}
+        isStaffLoggedIn={Boolean(adminUser)}
+      />
     </>
   );
 };

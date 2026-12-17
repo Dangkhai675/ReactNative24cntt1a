@@ -11,6 +11,9 @@
 The workflow is in `.github/workflows/deploy-restaurant-pos.yml`. It builds
 with `npm run build` and publishes `restaurant-pos/dist`.
 
+Guests can order or book from the customer view. After staff sign in, the same
+app provides tabs for customer, cashier/manager, and kitchen views.
+
 The site is a static demo. POS data is stored in each visitor's browser and
 does not synchronize between devices; do not use it as a shared production POS
 or store real customer/payment data in it.
