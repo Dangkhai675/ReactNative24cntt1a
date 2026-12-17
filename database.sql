@@ -213,4 +213,4 @@ INSERT IGNORE INTO users (id, name, phone, password, email, role) VALUES
 INSERT IGNORE INTO appointments (id, customerName, phone, services, hairstyle, haircolor, stylist, date, time, totalPrice, status, createdTime) VALUES
 ('LUMI-8921', 'Nguyễn Bích Phương', '0912345678', '["Uốn Sóng Lơi Hàn Quốc", "Nhuộm Màu Thời Trang Premium"]', 'Uốn Sóng Lơi Sóng Nước', 'Nâu Trà Sữa (Milk Tea)', 'Alex Trần', 'Hôm nay', '09:30', 1500000, 'Confirmed', '08:15 - Hôm nay'),
 ('LUMI-7412', 'Trần Hoàng Nam', '0987654321', '["Cắt & Styling Nam Premium"]', 'Side Part 7/3 Hàn Quốc', 'Giữ Màu Tóc Tự Nhiên', 'David Nguyễn', 'Hôm nay', '10:30', 160000, 'InProgress', '07:45 - Hôm nay'),
-('LUMI-6309', 'Lê Thảo My', '0933112233', '["Cắt & Tạo Kiểu Nữ", "Phục Hồi Keratin Chuyên Sâu"]', 'Cắt Layer Bồng Bềnh Nữ', 'Nâu Lạnh Khói (Ash Brown)', 'Minh Anh', 'Hôm nay', '14:30', 770000, 'Pending', '09:00 - Hôm nay');
+('LUMI-6309', 'Lê Thảo My', '0933112233', '["Cắt & Tạo Kiểu Nữ", "Phục Hồi Keratin Chuyên Sâu"]', 'Cắt Layer Bồng Bềnh Nữ', 'Nâu Lạnh Khói (Ash Brown)', 'Minh Anh', 'Hôm nay', '14:30', 770000, 'Pending', '09:00 - Hôm nay');')

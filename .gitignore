@@ -65,6 +65,11 @@ yarn-error.log
 # testing
 /coverage
 
+# Smart Restaurant POS backend secrets and local backups
+smart-restaurant-pos/backend/.env
+smart-restaurant-pos/backend/backups/
+smart-restaurant-pos/backend/dist/
+
 # Yarn
 .yarn/*
 !.yarn/patches

@@ -21,7 +21,7 @@ $isAdminPreview = (($_GET['view'] ?? '') === 'admin_preview') || $isAdmin;
     }
   </script>
 </head>
-<body class="bg-[#FBF9F5] min-h-screen text-stone-900 flex flex-col justify-between">
+<body class="bg-[#FBF9F5] min-h-screen text-stone-900 flex flex-col justify-between pb-16 md:pb-0">
 
   <!-- HEADER -->
   <header class="bg-stone-900 text-white px-8 py-5 flex justify-between items-center border-b border-stone-800 shadow-md">
@@ -189,5 +189,31 @@ $isAdminPreview = (($_GET['view'] ?? '') === 'admin_preview') || $isAdmin;
     // Auto search on page load
     searchCustomerPortal();
   </script>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR -->
+  <div class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-stone-200 px-2 py-1.5 flex justify-around items-center shadow-2xl">
+    <a href="index.php" class="flex flex-col items-center gap-0.5 text-stone-600 hover:text-[#4A6B5D] active:scale-95 transition">
+      <span class="text-lg">🏠</span>
+      <span class="text-[9px] font-bold">Trang Chủ</span>
+    </a>
+    <a href="index.php#booking-section" class="flex flex-col items-center gap-0.5 text-stone-600 hover:text-[#4A6B5D] active:scale-95 transition">
+      <span class="text-lg">📅</span>
+      <span class="text-[9px] font-bold">Đặt Lịch</span>
+    </a>
+    <a href="index.php" class="flex flex-col items-center gap-0.5 text-[#4A6B5D] active:scale-95 transition">
+      <div class="w-9 h-9 -mt-4 rounded-full bg-[#4A6B5D] text-white flex items-center justify-center text-sm shadow-lg border-2 border-white">
+        📸
+      </div>
+      <span class="text-[9px] font-bold text-[#4A6B5D]">AI Thử Tóc</span>
+    </a>
+    <a href="customer_portal.php" class="flex flex-col items-center gap-0.5 text-[#4A6B5D] active:scale-95 transition">
+      <span class="text-lg">👑</span>
+      <span class="text-[9px] font-bold text-[#4A6B5D]">Tích Điểm</span>
+    </a>
+    <a href="login.php" class="flex flex-col items-center gap-0.5 text-stone-600 hover:text-[#4A6B5D] active:scale-95 transition">
+      <span class="text-lg">👤</span>
+      <span class="text-[9px] font-bold">Tài Khoản</span>
+    </a>
+  </div>
 </body>
 </html>

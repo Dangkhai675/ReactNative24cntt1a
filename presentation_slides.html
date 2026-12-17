@@ -164,264 +164,62 @@
       </div>
     </div>
 
-    <!-- SLIDE 2: OVERVIEW & SYSTEM OBJECTIVES -->
+    <!-- SLIDE 2: PROBLEM SURVEY & 9 ACTORS -->
     <div class="slide flex-col w-full min-h-[540px] glass-card rounded-3xl p-8 md:p-10 justify-between">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-4">
           <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">02</span>
-          <h2 class="text-2xl md:text-4xl font-black text-[var(--foreground)]">Khảo Sát Bài Toán & 6 Nút Thắt Vận Hành</h2>
+          <h2 class="text-2xl md:text-4xl font-black text-[var(--foreground)]">Khảo Sát Bài Toán & Tác Nhân Hệ Thống</h2>
         </div>
-        <span class="text-xs md:text-sm bg-blue-100 text-blue-800 font-extrabold px-4 py-1.5 rounded-full border border-blue-200">Enterprise Problem Survey</span>
+        <span class="text-xs md:text-sm bg-blue-100 text-blue-800 font-extrabold px-4 py-1.5 rounded-full border border-blue-200">Problem Survey &amp; 9 Actors</span>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1 my-2">
-        <div class="bg-[var(--background)] p-6 rounded-2xl border-2 border-[var(--border)] flex flex-col justify-between">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1 my-2">
+        <!-- PROBLEM SURVEY -->
+        <div class="bg-[var(--background)] p-5 rounded-2xl border-2 border-[var(--border)] flex flex-col justify-between">
           <div>
-            <div class="text-red-600 font-extrabold text-base md:text-lg uppercase tracking-wider mb-4 flex items-center gap-2">
-              <i class="fas fa-exclamation-circle text-xl"></i> 6 Nút Thắt Thư Viện Truyền Thống
+            <div class="text-red-600 font-extrabold text-base uppercase tracking-wider mb-3 flex items-center gap-2">
+              <i class="fas fa-clipboard-check text-xl"></i> Khảo Sát Bài Toán Thực Tế
             </div>
-            <ul class="space-y-3 text-xs md:text-sm text-[var(--foreground)] font-medium">
+            <ul class="space-y-2.5 text-xs md:text-sm text-[var(--foreground)] font-medium">
               <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>1. Thất thoát kho vật lý:</strong> Chưa định danh mã vạch barcode <code>BC-XXXX</code> từng cuốn.</span>
+                <i class="fas fa-exclamation-triangle text-red-500 mt-1"></i>
+                <span><strong>Quản lý kho thủ công:</strong> Chưa có mã vạch barcode riêng cho từng cuốn sách.</span>
               </li>
               <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>2. Tranh chấp hao mòn:</strong> Chưa có chỉ số (Mới 99%, Khá 85%, Rách) khi nhận lại sách.</span>
+                <i class="fas fa-exclamation-triangle text-red-500 mt-1"></i>
+                <span><strong>Thất thoát nguồn nhập:</strong> Thiếu cơ sở dữ liệu quản lý Nhà cung cấp &amp; Nguồn sách đóng góp.</span>
               </li>
               <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>3. Rủi ro cọc tiền mặt:</strong> Thiếu chứng từ tự động cấn trừ phạt khi trả trễ hạn.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>4. Trùng kho mượn:</strong> Chưa có cơ chế khóa tạm <code>inventory_locks</code> 15 phút.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>5. Rào cản số hóa:</strong> Độc giả từ xa chưa đọc được PDF 300DPI trực tuyến.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-minus-circle text-red-500 text-base mt-0.5"></i>
-                <span><strong>6. Thiếu dịch vụ mở rộng:</strong> Sàn thuê họa sĩ Manga &amp; vé QR hội thảo.</span>
+                <i class="fas fa-exclamation-triangle text-red-500 mt-1"></i>
+                <span><strong>Rủi ro tiền cọc mặt:</strong> Thu cọc &amp; phạt quá hạn dễ gây thâm hụt tài chính.</span>
               </li>
             </ul>
           </div>
-        </div>
-
-        <div class="bg-[var(--background)] p-6 rounded-2xl border-2 border-[var(--border)] flex flex-col justify-between">
-          <div>
-            <div class="text-emerald-700 font-extrabold text-base md:text-lg uppercase tracking-wider mb-4 flex items-center gap-2">
-              <i class="fas fa-check-circle text-xl"></i> Giải Pháp Hệ Thống Enterprise 5.0
-            </div>
-            <ul class="space-y-3 text-xs md:text-sm text-[var(--foreground)] font-medium">
-              <li class="flex items-start gap-2">
-                <i class="fas fa-check-circle text-emerald-600 text-base mt-0.5"></i>
-                <span><strong>Quản Lý Kho Barcode:</strong> Quét mã vạch quầy 1s giao nhận chính xác.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-check-circle text-emerald-600 text-base mt-0.5"></i>
-                <span><strong>Ví Điện Tử &amp; Cọc 80%:</strong> Tự động đóng băng &amp; hoàn tiền cọc dư tức thời.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-check-circle text-emerald-600 text-base mt-0.5"></i>
-                <span><strong>Khóa Kho Giữ Chỗ:</strong> Khóa tạm 15p chống race condition trùng mượn.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-check-circle text-emerald-600 text-base mt-0.5"></i>
-                <span><strong>Thư Viện Số PDF 300DPI:</strong> Đọc trực tuyến &amp; phân quyền tải theo VIP.</span>
-              </li>
-              <li class="flex items-start gap-2">
-                <i class="fas fa-check-circle text-emerald-600 text-base mt-0.5"></i>
-                <span><strong>AutoFetch ISBN Google Books:</strong> Nhập ISBN kéo biên mục tự động.</span>
-              </li>
-            </ul>
-          </div>
-          <div class="mt-3 pt-3 border-t border-[var(--border)] text-xs text-emerald-700 font-extrabold">
-            ✔ Đạt giải pháp Hybrids (Thực địa + Số hóa).
-          </div>
-        </div>
-      </div>
-
-      <div class="speaker-note-box p-3 rounded-2xl text-xs md:text-sm mt-2 flex items-start gap-3 shadow-sm">
-        <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
-        <div class="text-amber-950 font-medium leading-relaxed">
-          "Qua khảo sát thực tế, nhóm đã xác định 6 nút thắt vận hành cốt lõi và xây dựng giải pháp Enterprise 5.0 tự động hóa 100% bằng Barcode, Ví điện tử đóng băng cọc và Thư viện số PDF."
-        </div>
-      </div>
-    </div>
-
-<!-- SLIDE 03: USE CASE DIAGRAM SHOWCASE -->
-    <div class="slide flex-col w-full min-h-[580px] glass-card rounded-3xl p-6 md:p-8 justify-between">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-4">
-          <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">03</span>
-          <h2 class="text-2xl md:text-3xl font-black text-[var(--foreground)]">Phân Tích Hệ Thống: Sơ Đồ Use Case Tổng Quan</h2>
-        </div>
-        <span class="text-xs md:text-sm bg-blue-100 text-blue-800 font-extrabold px-4 py-1.5 rounded-full border border-blue-200">🔍 Click Ảnh Để Phóng To</span>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-7 gap-5 flex-1 my-2 items-center">
-        <!-- IMAGE FRAME (EXPANDED TO 5 COLUMNS & 460PX HEIGHT) -->
-        <div onclick="openZoomModal('assets/usecase_diagram.png', 'Sơ Đồ Use Case Tổng Quan UML 2.5')" class="md:col-span-5 ui-mockup-frame p-2 bg-white flex items-center justify-center shadow-lg border-2 border-blue-300 rounded-2xl overflow-hidden h-[460px] cursor-zoom-in hover:scale-[1.01] transition-transform group relative">
-          <img src="assets/usecase_diagram.png" class="max-h-full max-w-full object-contain rounded-xl" alt="Sơ Đồ Use Case Tổng Quan" />
-          <div class="absolute bottom-3 right-3 bg-blue-600/90 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow opacity-90 group-hover:opacity-100 flex items-center gap-1.5">
-            <i class="fas fa-search-plus"></i> Phóng To Sơ Đồ
+          <div class="mt-3 pt-3 border-t border-[var(--border)] text-xs font-bold text-slate-600">
+            📌 Cần giải pháp Enterprise số hóa 100% quy trình.
           </div>
         </div>
 
-        <!-- EXPLANATION CARD (2 COLUMNS) -->
-        <div class="md:col-span-2 bg-[var(--background)] p-5 rounded-2xl border-2 border-[var(--border)] space-y-3 h-[460px] flex flex-col justify-between">
+        <!-- 9 ACTORS BREAKDOWN -->
+        <div class="bg-[var(--background)] p-5 rounded-2xl border-2 border-[var(--border)] flex flex-col justify-between">
           <div>
             <div class="text-blue-700 font-extrabold text-base uppercase tracking-wider mb-3 flex items-center gap-2">
-              <i class="fas fa-project-diagram text-lg"></i> 4 Tác Nhân Cốt Lõi
+              <i class="fas fa-users text-xl"></i> Danh Sách Tác Nhân (9 Actors)
             </div>
-            <ul class="space-y-3 text-xs md:text-sm text-[var(--foreground)] font-medium">
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-xs w-fit">1. Reader (Độc Giả)</span>
-                <span class="text-xs">7 Use Cases (Mượn sách, Ví, PDF, Manga, Sự kiện)</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-xs w-fit">2. Librarian (Thủ Thư)</span>
-                <span class="text-xs">Barcode kho, trả sách &amp; phạt</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-xs w-fit">3. Admin (Quản Trị)</span>
-                <span class="text-xs">Số hóa PDF, độc giả &amp; báo cáo</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-pink-100 text-pink-800 font-bold text-xs w-fit">4. Artist (Họa Sĩ)</span>
-                <span class="text-xs">Bàn giao bản vẽ sáng tác</span>
-              </li>
-            </ul>
-          </div>
-
-          <div class="pt-3 border-t border-[var(--border)] text-xs text-blue-800 font-bold">
-            ✔ Phân rã 15 Use Cases hoàn chỉnh.
-          </div>
-        </div>
-      </div>
-
-      <!-- SPEAKER NOTE -->
-      <div class="speaker-note-box p-3 rounded-2xl text-xs md:text-sm mt-2 flex items-start gap-3 shadow-sm">
-        <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
-        <div class="text-amber-950 font-medium leading-relaxed">
-          "Sơ đồ Use Case tổng quan mô hình hóa đầy đủ tương tác giữa 4 nhóm người dùng chính và 15 chức năng nghiệp vụ của hệ thống thư viện Enterprise v5.0."
-        </div>
-      </div>
-    </div>
-
-    <!-- SLIDE 04: ERD DIAGRAM SHOWCASE -->
-    <div class="slide flex-col w-full min-h-[580px] glass-card rounded-3xl p-6 md:p-8 justify-between">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-4">
-          <span class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-extrabold text-lg">04</span>
-          <h2 class="text-2xl md:text-3xl font-black text-[var(--foreground)]">Thiết Kế Hệ Thống: Sơ Đồ Cơ Sở Dữ Liệu ERD</h2>
-        </div>
-        <span class="text-xs md:text-sm bg-emerald-100 text-emerald-800 font-extrabold px-4 py-1.5 rounded-full border border-emerald-200">🔍 Click Ảnh Để Phóng To</span>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-7 gap-5 flex-1 my-2 items-center">
-        <!-- IMAGE FRAME (EXPANDED TO 5 COLUMNS & 460PX HEIGHT) -->
-        <div onclick="openZoomModal('assets/erd_diagram.png', 'Sơ Đồ Cơ Sở Dữ Liệu ERD 3NF Standard')" class="md:col-span-5 ui-mockup-frame p-2 bg-white flex items-center justify-center shadow-lg border-2 border-emerald-300 rounded-2xl overflow-hidden h-[460px] cursor-zoom-in hover:scale-[1.01] transition-transform group relative">
-          <img src="assets/erd_diagram.png" class="max-h-full max-w-full object-contain rounded-xl" alt="Sơ Đồ Cơ Sở Dữ Liệu ERD" />
-          <div class="absolute bottom-3 right-3 bg-emerald-600/90 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow opacity-90 group-hover:opacity-100 flex items-center gap-1.5">
-            <i class="fas fa-search-plus"></i> Phóng To Sơ Đồ
-          </div>
-        </div>
-
-        <!-- EXPLANATION CARD (2 COLUMNS) -->
-        <div class="md:col-span-2 bg-[var(--background)] p-5 rounded-2xl border-2 border-[var(--border)] space-y-3 h-[460px] flex flex-col justify-between">
-          <div>
-            <div class="text-emerald-700 font-extrabold text-base uppercase tracking-wider mb-3 flex items-center gap-2">
-              <i class="fas fa-database text-lg"></i> Cấu Trúc 16+ Thực Thể
+            <div class="grid grid-cols-2 gap-2 text-xs font-semibold">
+              <div class="p-2 bg-blue-50 border rounded-xl">👤 Độc Giả (Reader)</div>
+              <div class="p-2 bg-indigo-50 border rounded-xl">📚 Thủ Thư (Librarian)</div>
+              <div class="p-2 bg-purple-50 border rounded-xl">🛡️ Quản Trị Viên (Admin)</div>
+              <div class="p-2 bg-emerald-50 border rounded-xl">🏢 Nhà Cung Cấp (Supplier)</div>
+              <div class="p-2 bg-amber-50 border rounded-xl">🎨 Họa Sĩ (Manga Artist)</div>
+              <div class="p-2 bg-red-50 border rounded-xl">💳 VietQR Gateway API</div>
+              <div class="p-2 bg-teal-50 border rounded-xl">🔍 Google Books API</div>
+              <div class="p-2 bg-slate-100 border rounded-xl">║▌ Quét Barcode Quầy</div>
             </div>
-            <ul class="space-y-3 text-xs md:text-sm text-[var(--foreground)] font-medium">
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-xs w-fit">books (Sách Gốc)</span>
-                <span class="text-xs">Tỉ lệ cọc 80%, giá thuê 3k/ngày</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-xs w-fit">physical_copies</span>
-                <span class="text-xs">Bản sao mã vạch &amp; vị trí tủ kệ</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold text-xs w-fit">inventory_locks</span>
-                <span class="text-xs">Chống race condition (15 phút)</span>
-              </li>
-              <li class="flex flex-col gap-1">
-                <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-xs w-fit">digital_documents</span>
-                <span class="text-xs">Số hóa PDF &amp; phân quyền VIP</span>
-              </li>
-            </ul>
           </div>
-
-          <div class="pt-3 border-t border-[var(--border)] text-xs text-emerald-800 font-bold">
-            ✔ Dual DB Driver (MySQL + SQLite).
-          </div>
-        </div>
-      </div>
-
-      <!-- SPEAKER NOTE -->
-      <div class="speaker-note-box p-3 rounded-2xl text-xs md:text-sm mt-2 flex items-start gap-3 shadow-sm">
-        <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
-        <div class="text-amber-950 font-medium leading-relaxed">
-          "Cơ sở dữ liệu được thiết kế đạt chuẩn 3NF với 16+ bảng thực thể, tích hợp khóa giữ chỗ tạm thời chống trùng kho và cơ chế ví điện tử tự động đóng băng cọc."
-        </div>
-      </div>
-    </div>
-
-    <!-- SLIDE 3: READER PORTAL FEATURES SHOWCASE -->
-    <div class="slide flex-col w-full min-h-[540px] glass-card rounded-3xl p-8 md:p-10 justify-between">
-      <div class="flex items-center justify-between mb-4">
-        <div class="flex items-center gap-4">
-          <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">03</span>
-          <h2 class="text-2xl md:text-4xl font-black text-[var(--foreground)]">Chức Năng Chính Của Cổng Độc Giả</h2>
-        </div>
-        <span class="text-xs md:text-sm bg-blue-100 text-blue-800 font-extrabold px-4 py-1.5 rounded-full border border-blue-200">library_user.html</span>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 my-2">
-        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-sm space-y-2">
-          <div class="font-extrabold text-base text-blue-700">🔍 Tìm Kiếm &amp; Lọc Sách</div>
-          <p class="text-xs md:text-sm text-[var(--muted-foreground)] font-medium">Tìm theo Tên sách, Tác giả, Mã ISBN, Thể loại, Năm xuất bản và Ngôn ngữ.</p>
-        </div>
-
-        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-sm space-y-2">
-          <div class="font-extrabold text-base text-emerald-700">🛍️ Đặt Thuê Sách Qua Ví</div>
-          <p class="text-xs md:text-sm text-[var(--muted-foreground)] font-medium">Tùy chọn số ngày thuê (3, 7, 14 ngày), chọn nhận tại quầy hoặc giao tận nơi.</p>
-        </div>
-
-        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-sm space-y-2">
-          <div class="font-extrabold text-base text-amber-700">📌 Đặt Giữ Chỗ Online</div>
-          <p class="text-xs md:text-sm text-[var(--muted-foreground)] font-medium">Khi sách hết bản sẵn, độc giả đăng ký giữ chỗ trước trong 48h để Thủ thư giữ sách.</p>
-        </div>
-
-        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-sm space-y-2">
-          <div class="font-extrabold text-base text-purple-700">⭐ Đánh Giá &amp; Bình Luận</div>
-          <p class="text-xs md:text-sm text-[var(--muted-foreground)] font-medium">Chấm điểm 1-5 sao và viết review cảm nhận cuốn sách cho cộng đồng người đọc.</p>
-        </div>
-      </div>
-
-      <!-- VISUAL UI MOCKUP -->
-      <div class="ui-mockup-frame p-4 flex-1 flex flex-col justify-between">
-        <div class="flex items-center justify-between border-b-2 pb-2 mb-2 text-sm md:text-base">
-          <div class="font-extrabold text-slate-900">📖 Cổng Trải Nghiệm Độc Giả (Soft Pastel Design)</div>
-          <span class="text-xs md:text-sm text-blue-700 font-extrabold">Responsive Layout</span>
-        </div>
-
-        <div class="grid grid-cols-3 gap-4 text-xs md:text-sm">
-          <div class="border-2 rounded-xl p-3 bg-blue-50/60 space-y-1">
-            <div class="font-extrabold text-blue-900 text-sm">🔍 Thanh Tìm Kiếm Đa Tiêu Chí</div>
-            <div class="text-xs text-slate-700 font-medium">Hỗ trợ gợi ý danh mục Manga, CNTT, Kỹ năng sống...</div>
-          </div>
-          <div class="border-2 rounded-xl p-3 bg-emerald-50/60 space-y-1">
-            <div class="font-extrabold text-emerald-900 text-sm">📚 Kho Đầu Sách Thuê Lẻ / Combo</div>
-            <div class="text-xs text-slate-700 font-medium">Hiển thị giá thuê theo ngày, tiền cọc và số bản sẵn.</div>
-          </div>
-          <div class="border-2 rounded-xl p-3 bg-purple-50/60 space-y-1">
-            <div class="font-extrabold text-purple-900 text-sm">👤 Tủ Sách Cá Nhân Độc Giả</div>
-            <div class="text-xs text-slate-700 font-medium">Quản lý mượn sách, gia hạn 1-click &amp; theo dõi cọc.</div>
+          <div class="mt-3 pt-3 border-t border-[var(--border)] text-xs text-blue-700 font-extrabold">
+            ✔ Phân quyền rõ ràng 5 Tác nhân con người + 4 Tác nhân hệ thống.
           </div>
         </div>
       </div>
@@ -430,7 +228,138 @@
       <div class="speaker-note-box p-3.5 rounded-2xl text-xs md:text-sm mt-3 flex items-start gap-3 shadow-sm">
         <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
         <div class="text-amber-950 font-medium leading-relaxed">
-          "Cổng Độc giả được thiết kế phong cách Soft Pastel dịu mắt, trang bị đầy đủ các tính năng tìm kiếm nâng cao, đặt giữ chỗ trực tuyến và theo dõi lịch sử mượn sách cá nhân một cách minh bạch."
+          "Khảo sát bài toán thực tế cho thấy nút thắt nằm ở việc thiếu định danh mã vạch và thiếu quản lý nguồn nhập sách. Hệ thống xác định 9 tác nhân chính đảm bảo vận hành nhịp nhàng."
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 3: IMPORT SOURCES & SUPPLIER LOGISTICS -->
+    <div class="slide flex-col w-full min-h-[540px] glass-card rounded-3xl p-8 md:p-10 justify-between">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-4">
+          <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">03</span>
+          <h2 class="text-2xl md:text-4xl font-black text-[var(--foreground)]">Quản Lý Đối Tượng Nguồn Nhập Sách</h2>
+        </div>
+        <span class="text-xs md:text-sm bg-emerald-100 text-emerald-800 font-extrabold px-4 py-1.5 rounded-full border border-emerald-200">Supplier Management Module</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-2">
+        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-xs md:text-sm space-y-2">
+          <div class="font-extrabold text-base text-blue-700">🏢 Nhà Xuất Bản &amp; Đối Tác</div>
+          <p class="text-slate-600 font-medium">NXB Kim Đồng, NXB Trẻ, Fahasa nhập truyện Manga chính hãng có hợp đồng hóa đơn rõ ràng.</p>
+          <span class="inline-block bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded">Nguồn Nhập NXB</span>
+        </div>
+
+        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-xs md:text-sm space-y-2">
+          <div class="font-extrabold text-base text-purple-700">🎁 Độc Giả Quyên Góp Sách</div>
+          <p class="text-slate-600 font-medium">Nguồn đóng góp sách cũ từ độc giả cộng đồng. Tự động thưởng 50.000 ₫ vào Ví nội bộ khi được duyệt.</p>
+          <span class="inline-block bg-purple-100 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded">Nguồn Đóng Góp</span>
+        </div>
+
+        <div class="p-4 bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl text-xs md:text-sm space-y-2">
+          <div class="font-extrabold text-base text-emerald-700">📊 Bảng Dữ Liệu 3NF &amp; Admin UI</div>
+          <p class="text-slate-600 font-medium">Bảng <code>NhaCungCap</code> &amp; <code>PhieuNhapKho</code> trên Admin Portal (<code>library_index.html</code>) theo dõi chi tiết tài sản.</p>
+          <span class="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">Database 3NF</span>
+        </div>
+      </div>
+
+      <!-- VISUAL TABLE SUPPLIERS -->
+      <div class="ui-mockup-frame p-3 flex-1 flex flex-col justify-between">
+        <div class="font-extrabold text-slate-900 border-b pb-1 text-xs md:text-sm flex justify-between">
+          <span>📦 Danh Sách Nhà Cung Cấp &amp; Nguồn Nhập Kho Sách</span>
+          <span class="text-blue-700">library_index.html</span>
+        </div>
+        <div class="border rounded-xl overflow-hidden text-xs">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100 text-slate-700 font-extrabold">
+              <tr>
+                <th class="p-2 border-b">Mã NCC</th>
+                <th class="p-2 border-b">Tên Đơn Vị Cung Cấp</th>
+                <th class="p-2 border-b">Phân Loại Nguồn</th>
+                <th class="p-2 border-b">Số Đợt Nhập</th>
+                <th class="p-2 border-b text-right">Tổng Tiền Nhập</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y text-slate-800 font-medium">
+              <tr>
+                <td class="p-2 font-mono font-bold text-blue-900">NCC-KD01</td>
+                <td class="p-2">Nhà Xuất Bản Kim Đồng</td>
+                <td class="p-2"><span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold">NXB Chính Hãng</span></td>
+                <td class="p-2">15 Đợt</td>
+                <td class="p-2 text-right font-bold text-emerald-700">45.000.000 ₫</td>
+              </tr>
+              <tr>
+                <td class="p-2 font-mono font-bold text-purple-900">NCC-DG09</td>
+                <td class="p-2">Độc Giả Cộng Đồng (Cộng Tác)</td>
+                <td class="p-2"><span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">Quyên Góp Sách</span></td>
+                <td class="p-2">28 Đợt</td>
+                <td class="p-2 text-right font-bold text-emerald-700">8.400.000 ₫</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SPEAKER TEXT BOX -->
+      <div class="speaker-note-box p-3.5 rounded-2xl text-xs md:text-sm mt-3 flex items-start gap-3 shadow-sm">
+        <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
+        <div class="text-amber-950 font-medium leading-relaxed">
+          "Đối tượng quản lý nguồn nhập được tổ chức chặt chẽ trong bảng dữ liệu NhaCungCap và PhieuNhapKho. Quản trị viên theo dõi chính xác nguồn gốc sách từ NXB Kim Đồng, NXB Trẻ và sách quyên góp."
+        </div>
+      </div>
+    </div>
+
+    <!-- SLIDE 4: MANGA COVERS SHOWCASE & READER PORTAL -->
+    <div class="slide flex-col w-full min-h-[540px] glass-card rounded-3xl p-8 md:p-10 justify-between">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-4">
+          <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg">04</span>
+          <h2 class="text-2xl md:text-4xl font-black text-[var(--foreground)]">Cổng Độc Giả & Kho Bìa Truyện Manga</h2>
+        </div>
+        <span class="text-xs md:text-sm bg-purple-100 text-purple-800 font-extrabold px-4 py-1.5 rounded-full border border-purple-200">Manga Visual Covers</span>
+      </div>
+
+      <!-- MANGA COVERS VISUAL CARDS GRID -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-2">
+        <div class="p-3 rounded-2xl bg-gradient-to-br from-blue-600 to-sky-700 text-white shadow-md text-center space-y-1">
+          <div class="text-3xl">🤖</div>
+          <div class="font-extrabold text-sm">Doraemon Special</div>
+          <div class="text-[11px] text-sky-200 font-medium">NXB Kim Đồng • 2k/ngày</div>
+          <span class="inline-block bg-amber-400 text-slate-900 font-extrabold text-[10px] px-2 py-0.5 rounded">BESTSELLER</span>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-gradient-to-br from-red-700 to-red-900 text-white shadow-md text-center space-y-1">
+          <div class="text-3xl">🔍</div>
+          <div class="font-extrabold text-sm">Thám Tử Conan</div>
+          <div class="text-[11px] text-red-200 font-medium">Gosho Aoyama • 2.5k/ngày</div>
+          <span class="inline-block bg-white text-red-900 font-extrabold text-[10px] px-2 py-0.5 rounded">MỚI NHẬP</span>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-gradient-to-br from-amber-600 to-amber-800 text-white shadow-md text-center space-y-1">
+          <div class="text-3xl">🏴‍☠️</div>
+          <div class="font-extrabold text-sm">One Piece Vol.105</div>
+          <div class="text-[11px] text-amber-200 font-medium">Eiichiro Oda • 2.5k/ngày</div>
+          <span class="inline-block bg-yellow-300 text-slate-900 font-extrabold text-[10px] px-2 py-0.5 rounded">SIÊU PHẨM</span>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-gradient-to-br from-purple-800 to-indigo-950 text-white shadow-md text-center space-y-1">
+          <div class="text-3xl">⚔️</div>
+          <div class="font-extrabold text-sm">Chú Thuật Hồi Chiến</div>
+          <div class="text-[11px] text-purple-200 font-medium">Jujutsu Kaisen • 3k/ngày</div>
+          <span class="inline-block bg-purple-400 text-slate-900 font-extrabold text-[10px] px-2 py-0.5 rounded">TOP TREND</span>
+        </div>
+      </div>
+
+      <div class="p-4 bg-[var(--background)] border-2 rounded-2xl text-xs md:text-sm space-y-2">
+        <div class="font-extrabold text-blue-900 text-base">✨ Giao Diện Độc Giả Với Bộ Bìa Đồ Họa Sống Động</div>
+        <p class="text-slate-600 font-medium">Giao diện <code>library_user.html</code> tích hợp bộ phát sinh bìa sách SVG Vector độ phân giải cao, hỗ trợ đặt thuê 1-click, đóng băng cọc 80% từ ví nội bộ và khóa kho tự động trong 15 phút.</p>
+      </div>
+
+      <!-- SPEAKER TEXT BOX -->
+      <div class="speaker-note-box p-3.5 rounded-2xl text-xs md:text-sm mt-3 flex items-start gap-3 shadow-sm">
+        <i class="fas fa-quote-left text-amber-700 text-base mt-0.5"></i>
+        <div class="text-amber-950 font-medium leading-relaxed">
+          "Cổng độc giả trình bày kho truyện Manga phong phú với bìa sách trực quan như Doraemon, Conan, One Piece, Jujutsu Kaisen. Người đọc dễ dàng chọn sách, theo dõi tiền thuê và mượn sách tức thì."
         </div>
       </div>
     </div>
@@ -979,10 +908,22 @@
   <!-- BOTTOM BAR: THUMBNAILS & KEYBOARD HINT -->
   <footer class="bg-[var(--card)] border-t-2 border-[var(--border)] px-6 py-4 flex items-center justify-between">
     <div class="text-sm font-semibold text-[var(--muted-foreground)] hidden md:block">
-      💡 <kbd class="px-2.5 py-1 bg-[var(--background)] border-2 border-[var(--border)] rounded-lg text-xs font-bold">←</kbd> <kbd class="px-2.5 py-1 bg-[var(--background)] border-2 border-[var(--border)] rounded-lg text-xs font-bold">→ </kbd> Sử dụng phím mũi tên để chuyển slide
+      💡 <kbd class="px-2.5 py-1 bg-[var(--background)] border-2 border-[var(--border)] rounded-lg text-xs font-bold">←</kbd> <kbd class="px-2.5 py-1 bg-[var(--background)] border-2 border-[var(--border)] rounded-lg text-xs font-bold">→ </kbd> Sử dụng phím mũi tên để chuyển slide (12 Slides Chữ Trình Bày Rõ Ràng)
     </div>
 
-    <div id="thumbContainer" class="flex items-center gap-2 mx-auto md:mx-0 overflow-x-auto py-1">
+    <div class="flex items-center gap-2 mx-auto md:mx-0 overflow-x-auto py-1">
+      <button onclick="goToSlide(0)" class="w-8 h-8 rounded-lg bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center cursor-pointer shadow-sm" id="thumb-0">1</button>
+      <button onclick="goToSlide(1)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-1">2</button>
+      <button onclick="goToSlide(2)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-2">3</button>
+      <button onclick="goToSlide(3)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-3">4</button>
+      <button onclick="goToSlide(4)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-4">5</button>
+      <button onclick="goToSlide(5)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-5">6</button>
+      <button onclick="goToSlide(6)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-6">7</button>
+      <button onclick="goToSlide(7)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-7">8</button>
+      <button onclick="goToSlide(8)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-8">9</button>
+      <button onclick="goToSlide(9)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-9">10</button>
+      <button onclick="goToSlide(10)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-10">11</button>
+      <button onclick="goToSlide(11)" class="w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50" id="thumb-11">12</button>
     </div>
   </footer>
 
@@ -990,20 +931,6 @@
     let currentSlideIndex = 0;
     const slides = document.querySelectorAll('.slide');
     const totalSlides = slides.length;
-
-    // Render Thumbnails Dynamically
-    const thumbContainer = document.getElementById('thumbContainer');
-    thumbContainer.innerHTML = '';
-    for (let i = 0; i < totalSlides; i++) {
-      const btn = document.createElement('button');
-      btn.id = `thumb-${i}`;
-      btn.innerText = i + 1;
-      btn.onclick = () => goToSlide(i);
-      btn.className = (i === 0) 
-        ? 'w-8 h-8 rounded-lg bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center cursor-pointer shadow-sm'
-        : 'w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50';
-      thumbContainer.appendChild(btn);
-    }
 
     function updateSlides() {
       slides.forEach((slide, index) => {
@@ -1020,12 +947,10 @@
       // Update thumbnails styling
       for (let i = 0; i < totalSlides; i++) {
         const thumb = document.getElementById(`thumb-${i}`);
-        if (thumb) {
-          if (i === currentSlideIndex) {
-            thumb.className = 'w-8 h-8 rounded-lg bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center cursor-pointer shadow-sm';
-          } else {
-            thumb.className = 'w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50';
-          }
+        if (i === currentSlideIndex) {
+          thumb.className = 'w-8 h-8 rounded-lg bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center cursor-pointer shadow-sm';
+        } else {
+          thumb.className = 'w-8 h-8 rounded-lg bg-[var(--background)] border-2 border-[var(--border)] font-extrabold text-xs flex items-center justify-center cursor-pointer hover:bg-blue-50';
         }
       }
     }
@@ -1053,45 +978,12 @@
 
     // Keyboard Arrow Navigation
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') {
-        closeZoomModal();
-      } else if (e.key === 'ArrowRight' || e.key === 'Space') {
+      if (e.key === 'ArrowRight' || e.key === 'Space') {
         nextSlide();
       } else if (e.key === 'ArrowLeft') {
         prevSlide();
       }
     });
-
-    function openZoomModal(imgSrc, titleText) {
-      document.getElementById('zoomImg').src = imgSrc;
-      document.getElementById('zoomTitle').innerText = titleText || 'Phóng To Sơ Đồ';
-      document.getElementById('zoomModal').classList.remove('hidden');
-      document.getElementById('zoomModal').classList.add('flex');
-    }
-
-    function closeZoomModal() {
-      document.getElementById('zoomModal').classList.add('hidden');
-      document.getElementById('zoomModal').classList.remove('flex');
-    }
   </script>
-
-  <!-- FULLSCREEN IMAGE ZOOM MODAL -->
-  <div id="zoomModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 hidden flex-col items-center justify-between p-4 md:p-8">
-    <div class="w-full max-w-7xl flex items-center justify-between text-white pb-3 border-b border-slate-700">
-      <div class="flex items-center gap-3">
-        <span class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></span>
-        <h3 id="zoomTitle" class="font-bold text-lg md:text-xl">Phóng To Sơ Đồ</h3>
-      </div>
-      <button onclick="closeZoomModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition cursor-pointer border border-slate-600">
-        ✕ Đóng (Esc)
-      </button>
-    </div>
-    <div class="flex-1 w-full max-w-7xl flex items-center justify-center p-2 overflow-auto">
-      <img id="zoomImg" src="" class="max-h-[85vh] max-w-full object-contain rounded-2xl shadow-2xl border-2 border-slate-700 bg-white" alt="Zoomed Diagram" />
-    </div>
-    <div class="text-slate-400 text-xs text-center pt-2 font-medium">
-      💡 Mẹo: Sử dụng phím Esc hoặc nút Đóng trên góc phải để quay lại Slide.
-    </div>
-  </div>
 </body>
 </html>

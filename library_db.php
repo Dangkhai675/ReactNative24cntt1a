@@ -34,16 +34,25 @@ function get_lib_pdo() {
         }
     }
 
-    $dir = dirname(LIB_SQLITE_FILE);
-    if (!is_dir($dir)) mkdir($dir, 0777, true);
-    $need_init = !file_exists(LIB_SQLITE_FILE);
-
-    $pdo = new PDO('sqlite:' . LIB_SQLITE_FILE);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-
-    init_sqlite_enterprise_tables($pdo);
-    return $pdo;
+    try {
+        $dir = dirname(LIB_SQLITE_FILE);
+        if (!is_dir($dir)) @mkdir($dir, 0777, true);
+        $pdo = new PDO('sqlite:' . LIB_SQLITE_FILE);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        init_sqlite_enterprise_tables($pdo);
+        return $pdo;
+    } catch (Throwable $e) {
+        try {
+            $pdo = new PDO('sqlite::memory:');
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+            init_sqlite_enterprise_tables($pdo);
+            return $pdo;
+        } catch (Throwable $ex) {
+            return null;
+        }
+    }
 }
 
 function init_sqlite_enterprise_tables($pdo) {

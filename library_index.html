@@ -11,10 +11,17 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     
-    <!-- React 18 & Babel Local Assets -->
-    <script src="assets/react.development.js"></script>
-    <script src="assets/react-dom.development.js"></script>
-    <script src="assets/babel.min.js"></script>
+    <!-- Dual High-Speed CDN (Cloudflare & jsDelivr) with Local Fallback (InfinityFree Compatible) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js" crossorigin></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.6/babel.min.js" crossorigin></script>
+    <script>
+        if (typeof React === 'undefined') {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"><\/script>');
+            document.write('<script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"><\/script>');
+            document.write('<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"><\/script>');
+        }
+    </script>
     <script>
         window.addEventListener('error', function(e) {
             console.error('Global Error caught:', e);

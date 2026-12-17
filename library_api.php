@@ -20,6 +20,127 @@ $action = $_REQUEST['action'] ?? '';
 $input_json = json_decode(file_get_contents('php://input'), true) ?? [];
 $data = array_merge($_REQUEST, $input_json);
 
+if ($pdo === null) {
+    serve_fallback_mock_api($action, $data);
+}
+
+function serve_fallback_mock_api($action, $data) {
+    if ($action === 'get_public_books' || $action === 'books' || $action === 'search') {
+        $books = [
+            [
+                'id' => 1, 'ma_sach' => 'BOOK-001', 'ten_sach' => 'Đắc Nhân Tâm',
+                'category_name' => 'Kỹ Năng & Kinh Tế', 'category_id' => 1,
+                'tac_gia' => 'Dale Carnegie', 'nam_xuat_ban' => 2021, 'nha_xuat_ban' => 'NXB Tổng Hợp',
+                'gia_bia' => 120000, 'gia_cho_thue_ngay' => 5000,
+                'mo_ta' => 'Cuốn sách nghệ thuật ứng xử hàng đầu thế giới...',
+                'rating_tb' => 4.9, 'so_luong_danh_gia' => 128,
+                'hinh_anh' => generate_svg_book_cover_data_uri('Đắc Nhân Tâm', 'Dale Carnegie', 'Kỹ Năng & Kinh Tế'),
+                'pdf_url' => 'assets/sample.pdf', 'da_cho_thue' => 12, 'tong_so_ban' => 20
+            ],
+            [
+                'id' => 2, 'ma_sach' => 'MANGA-002', 'ten_sach' => 'Doraemon - Tập 1',
+                'category_name' => 'Manga & Comic', 'category_id' => 2,
+                'tac_gia' => 'Fujiko F. Fujio', 'nam_xuat_ban' => 2022, 'nha_xuat_ban' => 'NXB Kim Đồng',
+                'gia_bia' => 25000, 'gia_cho_thue_ngay' => 2000,
+                'mo_ta' => 'Chú mèo máy đến từ tương lai cùng Nobita...',
+                'rating_tb' => 5.0, 'so_luong_danh_gia' => 250,
+                'hinh_anh' => generate_svg_book_cover_data_uri('Doraemon - Tập 1', 'Fujiko F. Fujio', 'Manga & Comic'),
+                'pdf_url' => 'assets/sample.pdf', 'da_cho_thue' => 40, 'tong_so_ban' => 50
+            ],
+            [
+                'id' => 3, 'ma_sach' => 'IT-003', 'ten_sach' => 'Clean Code - Mã Sạch',
+                'category_name' => 'Công Nghệ IT', 'category_id' => 3,
+                'tac_gia' => 'Robert C. Martin', 'nam_xuat_ban' => 2020, 'nha_xuat_ban' => 'NXB Lao Động',
+                'gia_bia' => 350000, 'gia_cho_thue_ngay' => 15000,
+                'mo_ta' => 'Hướng dẫn viết mã nguồn chuyên nghiệp và sạch đẹp...',
+                'rating_tb' => 4.8, 'so_luong_danh_gia' => 95,
+                'hinh_anh' => generate_svg_book_cover_data_uri('Clean Code - Mã Sạch', 'Robert C. Martin', 'Công Nghệ IT'),
+                'pdf_url' => 'assets/sample.pdf', 'da_cho_thue' => 15, 'tong_so_ban' => 25
+            ],
+            [
+                'id' => 4, 'ma_sach' => 'NOVEL-004', 'ten_sach' => 'Nhà Giả Kim',
+                'category_name' => 'Tiểu Thuyết', 'category_id' => 4,
+                'tac_gia' => 'Paulo Coelho', 'nam_xuat_ban' => 2021, 'nha_xuat_ban' => 'NXB Hội Nhà Văn',
+                'gia_bia' => 89000, 'gia_cho_thue_ngay' => 4000,
+                'mo_ta' => 'Hành trình theo đuổi vận mệnh của chàng chăn cừu Santiago...',
+                'rating_tb' => 4.9, 'so_luong_danh_gia' => 310,
+                'hinh_anh' => generate_svg_book_cover_data_uri('Nhà Giả Kim', 'Paulo Coelho', 'Tiểu Thuyết'),
+                'pdf_url' => 'assets/sample.pdf', 'da_cho_thue' => 18, 'tong_so_ban' => 30
+            ]
+        ];
+        lib_response('success', 'Lấy danh sách sách thành công', ['books' => $books]);
+    }
+
+    if ($action === 'get_categories' || $action === 'categories') {
+        $categories = [
+            ['id' => 1, 'ten_the_loai' => 'Kỹ Năng & Kinh Tế', 'mo_ta' => 'Sách phát triển bản thân, kinh doanh', 'so_luong_sach' => 12],
+            ['id' => 2, 'ten_the_loai' => 'Manga & Comic', 'mo_ta' => 'Truyện tranh Nhật Bản, Mỹ', 'so_luong_sach' => 25],
+            ['id' => 3, 'ten_the_loai' => 'Công Nghệ IT', 'mo_ta' => 'Lập trình, CNTT, AI, Khoa học dữ liệu', 'so_luong_sach' => 8],
+            ['id' => 4, 'ten_the_loai' => 'Tiểu Thuyết', 'mo_ta' => 'Văn học phương Đông và phương Tây', 'so_luong_sach' => 15]
+        ];
+        lib_response('success', 'Danh mục sách', ['categories' => $categories]);
+    }
+
+    if ($action === 'wallet_info') {
+        lib_response('success', 'Thông tin Ví nội bộ (Chế độ Trải nghiệm)', [
+            'wallet' => [
+                'reader_id' => 1,
+                'ho_ten' => 'Nguyễn Đăng Khải',
+                'so_du_vi' => 500000.0,
+                'tien_coc_dong_bang' => 0.0,
+                'so_du_kha_dung' => 500000.0,
+                'xac_minh_kyc' => 'Đã xác minh',
+                'loai_doc_gia' => 'Sinh viên'
+            ],
+            'transactions' => [
+                [
+                    'id' => 1,
+                    'ma_giao_dich' => 'WT-BONUS-9999',
+                    'loai_giao_dich' => 'Nạp tiền',
+                    'so_tien' => 500000.0,
+                    'mo_ta' => 'Tặng 500,000 VND số dư trải nghiệm hệ thống',
+                    'created_at' => date('Y-m-d H:i:s')
+                ]
+            ]
+        ]);
+    }
+
+    if ($action === 'login' || $action === 'reader_login') {
+        lib_response('success', 'Đăng nhập trải nghiệm thành công!', [
+            'reader' => [
+                'id' => 1,
+                'ma_doc_gia' => 'DG001',
+                'ho_ten' => $data['username'] ?? 'Độc Giả Trải Nghiệm',
+                'email' => 'docgia@gmail.com',
+                'so_du_vi' => 500000.0,
+                'loai_doc_gia' => 'Sinh viên'
+            ]
+        ]);
+    }
+
+    if ($action === 'manga_services' || $action === 'get_manga_services') {
+        lib_response('success', 'Danh sách dịch vụ vẽ truyện', [
+            'services' => [
+                [
+                    'id' => 1,
+                    'freelancer_name' => 'Khai Nguyen (Manga Artist)',
+                    'freelancer_badge' => 'Top Rated',
+                    'title' => 'Nhận Vẽ Character Concept Art & Cover Manga Chuyên Nghiệp',
+                    'starting_price' => 150000.0,
+                    'rating_score' => 4.9,
+                    'review_count' => 85,
+                    'portfolio_image' => 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=600&q=80'
+                ]
+            ]
+        ]);
+    }
+
+    lib_response('success', 'Hệ Thống Thư Viện Số Enterprise - Chế độ Trải nghiệm Online', [
+        'mode' => 'fallback',
+        'action' => $action
+    ]);
+}
+
 function check_admin_auth($data) {
     if (!empty($_SESSION['admin_user'])) {
         return true;

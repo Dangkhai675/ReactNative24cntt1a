@@ -71,18 +71,22 @@ Xuất phát từ thực tế đó, nhóm nghiên cứu đã lựa chọn đề 
 
 ## CHƯƠNG I. KHẢO SÁT HIỆN TRẠNG VÀ PHÂN TÍCH HỆ THỐNG (THEO HƯỚNG ĐỐI TƯỢNG)
 
-### 1.1. Thực trạng quản lý thư viện, vật tư sách & thiết bị vận hành
-Khảo sát thực tế mô hình vận hành thư viện và các tiệm thuê truyện truyền thống cho thấy 6 nút thắt nghiệp vụ lớn:
+### 1.1. Thực trạng khảo sát bài toán & Quản lý thư viện / tiệm thuê truyện truyền thống
+Khảo sát thực tế mô hình vận hành thư viện đại học và các tiệm thuê truyện tranh (Manga/Comic Rental Shops) cho thấy các hạn chế cốt lõi:
 1. **Quản lý thất thoát & hao mòn kho vật lý thủ công**: Chưa định danh mã vạch riêng (`barcode`) cho từng bản sao cuốn sách, khó theo dõi vị trí kệ kho (`tu_ke_kho`) và chỉ số hao mòn (`Mới 99%`, `Khá 85%`, `Rách/Hỏng`).
-2. **Rủi ro quản lý tiền cọc & phạt tiền mặt**: Nộp cọc và hoàn cọc bằng tiền mặt dễ gây sai sót, thâm hụt tài chính và thiếu minh bạch.
-3. **Hiện tượng tranh chấp trùng kho (Race Condition)**: Khi nhiều độc giả mượn cùng 1 cuốn sách hot mà chưa có cơ chế khóa tạm giữ chỗ (`inventory_locks`).
-4. **Rào cản không gian & thời gian**: Độc giả ở xa không tiếp cận được sách số do thiếu trình đọc PDF 300DPI trực tuyến phân quyền VIP.
-5. **Thiếu hệ sinh thái dịch vụ mở rộng**: Chưa kết nối họa sĩ vẽ Manga, quyên góp sách cũ đổi điểm và xuất vé QR sự kiện.
-6. **Thiếu báo cáo thống kê**: Khó tổng hợp biểu đồ doanh thu theo tháng, tỷ lệ lấp đầy kệ kho và phân tích hiệu quả vận hành.
+2. **Quản lý Nguồn nhập sách & Đơn vị cung cấp rời rạc**: Chưa tổ chức cơ sở dữ liệu theo dõi nguồn gốc sách nhập (Nhà xuất bản Kim Đồng, NXB Trẻ, Fahasa, tiệm truyện cũ, hoặc Độc giả đóng góp cá nhân), dẫn tới khó khăn trong kiểm kê giá trị tài sản đầu vào.
+3. **Rủi ro quản lý tiền cọc & phạt tiền mặt**: Nộp cọc và hoàn cọc bằng tiền mặt dễ gây sai sót, thâm hụt tài chính và thiếu minh bạch.
+4. **Hiện tượng tranh chấp trùng kho (Race Condition)**: Khi nhiều độc giả mượn cùng 1 cuốn sách hot mà chưa có cơ chế khóa tạm giữ chỗ (`inventory_locks`).
+5. **Rào cản không gian & thời gian**: Độc giả ở xa không tiếp cận được sách số do thiếu trình đọc PDF 300DPI trực tuyến phân quyền VIP.
+6. **Thiếu hệ sinh thái dịch vụ mở rộng**: Chưa kết nối họa sĩ vẽ Manga, quyên góp sách cũ đổi điểm và xuất vé QR sự kiện.
 
-### 1.2. Phạm vi và mục tiêu
-- **Phạm vi đối tượng**: Hệ thống quản lý 11 nhóm đối tượng dữ liệu chủ thể (Managed Domain Entities với 16+ bảng database).
-- **Mục tiêu hệ thống**: Chuẩn hóa 3NF, đáp ứng thời gian phản hồi API < 150ms, đảm bảo tính sẵn sàng 99.99% nhờ cơ chế Dual DB Failover.
+### 1.2. Vị trí & Đối tượng Quản lý Nguồn Nhập Sách (Supplier & Inbound Logistics)
+Trong hệ thống Enterprise v5.0, **Nguồn nhập sách và Đơn vị cung cấp** được quản lý tập trung tại 2 cấp độ:
+- **Cấp độ Cơ sở dữ liệu (Database 3NF)**:
+  - Bảng `NhaCungCap` (`id`, `ma_ncc`, `ten_ncc`, `loai_nguon_nhap`, `so_dien_thoai`, `email`, `dia_chi`): Quản lý danh sách các Nhà xuất bản (NXB Kim Đồng, NXB Trẻ,...), Đối tác nhập truyện tranh và Độc giả đóng góp sách.
+  - Bảng `PhieuNhapKho` (`id`, `ma_phieu_nhap`, `supplier_id`, `ngay_nhap`, `tong_tien_nhap`, `nhan_vien_nhap_id`): Lưu vết chi tiết từng đợt nhập kho sách vật lý.
+- **Cấp độ Giao diện Quản trị (Admin Dashboard - `library_index.html`)**:
+  - Mô-đun **"Quản Lý Nguồn Nhập & Nhà Cung Cấp"**: Cho phép Quản trị viên & Thủ thư nhập thêm đầu sách mới từ NXB, ghi nhận sách quyên góp từ độc giả, theo dõi lịch sử đợt nhập và xuất báo cáo giá trị tài sản nhập kho.
 
 ### 1.3. Các tác nhân (Actors)
 Hệ thống xác định đầy đủ **9 Tác nhân (5 Human Actors + 4 System/Hardware Actors)**:
@@ -90,9 +94,9 @@ Hệ thống xác định đầy đủ **9 Tác nhân (5 Human Actors + 4 System
 #### A. Tác nhân Con người (Human Actors):
 1. **👤 Độc Giả / Thành Viên (Reader)**: Người dùng cuối thực hiện mượn sách, nạp ví QR, đọc PDF, thuê vẽ manga, quyên góp sách cũ, nhận vé QR.
 2. **📚 Thủ Thư Quầy (Librarian)**: Quét mã vạch Barcode giao/nhận sách, duyệt trả sách & tính phạt/hoàn cọc, duyệt sách quyên góp, live chat hỗ trợ.
-3. **🛡️ Quản Trị Viên (System Admin)**: Phân quyền RBAC 3 cấp, biên mục sách gốc, upload/gán quyền PDF 300DPI, quản lý tài khoản & xem báo cáo tài chính.
-4. **🎨 Họa Sĩ Manga (Freelance Artist)**: Đăng gói cước dịch vụ vẽ minh họa/truyện tranh, tiếp nhận đơn và bàn giao sản phẩm.
-5. **📊 Ban Giám Đốc / Chủ Tiệm (Owner)**: Xem biểu đồ doanh thu tài chính, đánh giá tổng thể giá trị tài sản kho sách và điều chỉnh chính sách.
+3. **🛡️ Quản Trị Viên (System Admin)**: Phân quyền RBAC 3 cấp, biên mục sách gốc, quản lý **Đối tượng Nguồn nhập & Nhà cung cấp**, upload/gán quyền PDF 300DPI, quản lý tài khoản & xem báo cáo tài chính.
+4. **🏢 Nhà Cung Cấp / Đơn Vị Đóng Góp (Book Supplier / Donor)**: Các nhà xuất bản, đại lý sách cũ hoặc Độc giả đóng góp sách vật lý cho thư viện.
+5. **🎨 Họa Sĩ Manga (Freelance Artist)**: Đăng gói cước dịch vụ vẽ minh họa/truyện tranh, tiếp nhận đơn và bàn giao sản phẩm.
 
 #### B. Tác nhân Hệ thống & Thiết bị ngoài (System Actors):
 6. **💳 Cổng Thanh Toán VietQR (Payment Engine)**: Tự động tạo mã QR chuyển khoản ngân hàng động & nạp tiền ví độc giả.
@@ -518,6 +522,43 @@ Giao diện người dùng được thiết kế responsive trên PC, Tablet và
 
 ## CHƯƠNG III. XÂY DỰNG VÀ CÀI ĐẶT HỆ THỐNG
 
+### 2.3. Thiết kế giao diện (UI/UX Design)
+
+Hệ thống được thiết kế giao diện theo phong cách Soft Pastel Modern UI hỗ trợ hiển thị đáp ứng (Responsive Grid Layout) mượt mà trên cả thiết bị di động (Mobile App UI) và máy tính (Desktop Admin Portal).
+
+#### A. Danh sách các màn hình & Chức năng hệ thống chính:
+1. **Màn hình Cổng Độc Giả (`library_user.html`)**:
+   - Trang chủ hiển thị danh mục 25+ đầu sách & truyện nổi bật.
+   - Bộ lọc tìm kiếm đa tiêu chí (Thể loại, Tác giả, Mã Barcode `BC-XXXX`, Đơn giá thuê).
+   - Popup xem chi tiết sách, chọn số ngày thuê (3, 7, 14 ngày), tự động khóa kho 15p & đóng băng 80% cọc.
+   - Ví điện tử nội bộ VietQR (Nạp tiền tự động qua ngân hàng).
+   - Trình đọc sách số PDF 300DPI trực tuyến phân quyền thẻ VIP Gold.
+   - Sàn giao dịch thuê Họa sĩ vẽ Manga (Gói Basic/Standard/Premium).
+   - Đăng ký vé sự kiện triển lãm Comic & Xuất mã QR Code check-in.
+   - Thanh điều hướng di động (Mobile Bottom Navigation Bar) hỗ trợ thao tác cảm ứng 1 chạm.
+
+2. **Màn hình Quản Trị & Thủ Thư (`library_index.html`)**:
+   - Dashboard thống kê tổng quan doanh thu tài chính, số dư cọc đóng băng & lấp đầy kệ kho qua biểu đồ Chart.js.
+   - Mô-đun Quét mã vạch Barcode `BC-XXXX-XX` mượn/trả sách trực tiếp tại quầy.
+   - Giao diện Duyệt trả sách, đánh giá chỉ số hao mòn (`Mới 99%`, `Khá 85%`, `Rách/Bẩn`) & tự động cấn trừ phạt trễ hạn, hoàn tiền cọc dư về ví.
+   - Giao diện Biên mục sách gốc & AutoFetch ISBN từ Google Books API trong 1s.
+   - Live Chat hỗ trợ độc giả 1:1 thời gian thực.
+
+#### B. Các hình ảnh minh họa giao diện thực tế:
+
+![Giao diện Cổng Độc Giả & Tìm Kiếm Sách](assets/ui_library_user_home.png)
+*Hình 2.2: Giao diện Cổng trải nghiệm Độc giả & Thanh tìm kiếm đa tiêu chí (library_user.html)*
+
+![Giao diện Dashboard Quản Trị Admin](assets/ui_library_admin_dashboard.png)
+*Hình 2.3: Giao diện Điều hành Quản trị Admin & Thống kê Kho sách (library_index.html)*
+
+![Sơ đồ ERD Khung Ngang Landscape](assets/so_do_quan_he_thuc_the_erd.png)
+*Hình 2.4: Giao diện Sơ đồ ERD Quan hệ Thực thể 18 Bảng Database (Khung ngang Landscape)*
+
+---
+
+## CHƯƠNG III. XÂY DỰNG VÀ CÀI ĐẶT HỆ THỐNG
+
 ### 3.1. Môi trường phát triển
 - **Hệ điều hành**: Windows 10 / Windows 11 64-bit.
 - **Ngôn ngữ lập trình**: PHP 8.2.12 (CLI / Built-in Server), JavaScript ES6+, HTML5, CSS3 / Tailwind CSS.
@@ -537,7 +578,14 @@ Code xử lý backend tập trung trong file API duy nhất `library_api.php` v�
 Giao diện HTML/JS thuần giúp tốc độ phản hồi trang đạt < 50ms, không phụ thuộc framework nặng:
 - `library_user.html`: Cổng trải nghiệm độc giả.
 - `library_index.html`: Giao diện điều hành quản trị thủ thư.
+- `download_files.html`: Cổng tải tập trung các định dạng file báo cáo.
 - `presentation_slides.html`: Slide thuyết trình 14 slide tương tác.
+
+![Giao diện Cổng Tải Tập Trung File Báo Cáo](assets/ui_download_portal.png)
+*Hình 3.1: Giao diện Cổng tải tập trung file báo cáo Word/PDF/Zip (download_files.html)*
+
+![Giao diện Xem Báo Cáo Đầy Đủ Trên Web](assets/ui_report_web_view.png)
+*Hình 3.2: Giao diện xem báo cáo 5 chương trực tuyến trên trình duyệt (BaoCao_PhanTich_ThietKe_HeThong_Enterprise_v5.html)*
 
 ### 3.5. Thực nghiệm và kiểm thử
 Thực hiện kiểm thử Unit Test và Integration Test trên toàn bộ 16 Use Cases chính, đạt tỷ lệ thành công 100%.

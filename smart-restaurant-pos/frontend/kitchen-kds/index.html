@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart POS - Kitchen Display System (KDS Bếp)</title>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #131b2e;
+      --card-bg: #1c2841;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #f97316;
+      --green: #10b981;
+      --blue: #3b82f6;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --text-sub: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; padding: 20px; }
+
+    /* Top Bar */
+    .kds-topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 16px 24px; border-radius: 18px; margin-bottom: 20px;
+    }
+    .brand { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
+    .status-badge {
+      background: rgba(16, 185, 129, 0.15); color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.3); padding: 6px 16px; border-radius: 20px;
+      font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 8px;
+    }
+
+    /* Filter Tabs & Quick Action */
+    .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 10px; }
+    .tab-btn {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text-sub);
+      padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+    .btn-demo {
+      background: rgba(59, 130, 246, 0.15); color: var(--blue); border: 1px solid var(--blue);
+      padding: 10px 18px; border-radius: 12px; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+
+    /* Grid */
+    .orders-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px;
+    }
+
+    .order-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card-top {
+      background: linear-gradient(135deg, #1e293b, #0f172a); padding: 14px 18px;
+      border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
+    }
+    .table-num { font-size: 18px; font-weight: 800; color: var(--accent); }
+    .order-time { font-size: 12px; color: var(--text-sub); }
+
+    .items-container { padding: 18px; display: flex; flex-direction: column; gap: 14px; flex-grow: 1; }
+    .item-row {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .item-qty { background: var(--accent); color: white; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 14px; margin-right: 8px; }
+    .item-title { font-weight: 700; font-size: 15px; }
+    .item-note { font-size: 12px; color: var(--yellow); font-style: italic; margin-top: 4px; }
+
+    .card-bottom {
+      padding: 14px 18px; background: rgba(0, 0, 0, 0.25); border-top: 1px solid var(--border);
+      display: flex; gap: 10px;
+    }
+    .btn-action {
+      flex: 1; padding: 10px; border: none; border-radius: 12px; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .btn-cook { background: var(--blue); color: white; }
+    .btn-done { background: var(--green); color: white; }
+  </style>
+</head>
+<body>
+
+  <!-- KDS Topbar -->
+  <div class="kds-topbar">
+    <div class="brand">
+      👨‍🍳 MÀN HÌNH BẾP (KITCHEN DISPLAY SYSTEM)
+    </div>
+    <div class="status-badge" id="socketBadge">
+      <span style="width: 8px; height: 8px; background: var(--green); border-radius: 50%;"></span>
+      <span id="socketText">WebSocket Active</span>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="setTab('ALL', event)">🔥 Tất Cả (<span id="countAll">2</span>)</button>
+      <button class="tab-btn" onclick="setTab('PENDING', event)">⏳ Chờ Chế Biến</button>
+      <button class="tab-btn" onclick="setTab('IN_PREPARATION', event)">🔥 Đang Nấu</button>
+    </div>
+    <button class="btn-demo" onclick="addDemoOrder()">⚡ Giả Lập Khách Gửi Order Mới</button>
+  </div>
+
+  <!-- Grid -->
+  <div class="orders-grid" id="ordersGrid"></div>
+
+  <script>
+    let orders = [
+      {
+        id: 'ord-101', tableNum: 5, code: 'ORD-8821', status: 'PENDING', time: '2 phút trước',
+        items: [
+          { name: 'Lẩu Thái Hải Sản TomYum', qty: 1, note: 'Không cho cay', status: 'PENDING' },
+          { name: 'Trà Đào Cam Sả Tươi', qty: 2, note: 'Ít đá', status: 'PENDING' }
+        ]
+      },
+      {
+        id: 'ord-102', tableNum: 2, code: 'ORD-8822', status: 'IN_PREPARATION', time: '5 phút trước',
+        items: [
+          { name: 'Bò Mỹ Nướng Sốt Tiêu Xanh', qty: 2, note: 'Nướng chín vừa (Medium)', status: 'IN_PREPARATION' },
+          { name: 'Gỏi Cuốn Tôm Thịt', qty: 1, note: '', status: 'IN_PREPARATION' }
+        ]
+      }
+    ];
+
+    let activeFilter = 'ALL';
+    let socket;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderOrders();
+      initSocket();
+    });
+
+    function renderOrders() {
+      const grid = document.getElementById('ordersGrid');
+      let filtered = orders;
+      if (activeFilter !== 'ALL') {
+        filtered = orders.filter(o => o.status === activeFilter);
+      }
+
+      document.getElementById('countAll').innerText = orders.length;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 60px; color: var(--text-sub); font-size: 16px;">
+          ⏳ Không có đơn hàng nào trong mục này...
+        </div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(ord => `
+        <div class="order-card">
+          <div class="card-top">
+            <div>
+              <div class="table-num">BÀN ${ord.tableNum.toString().padStart(2, '0')}</div>
+              <div class="order-time">🕒 ${ord.time}</div>
+            </div>
+            <div style="font-size: 12px; font-weight: 800; background: rgba(249, 115, 22, 0.15); color: var(--accent); padding: 4px 10px; border-radius: 8px;">${ord.code}</div>
+          </div>
+          <div class="items-container">
+            ${ord.items.map(item => `
+              <div class="item-row">
+                <div>
+                  <span class="item-qty">x${item.qty}</span>
+                  <span class="item-title">${item.name}</span>
+                  ${item.note ? `<div class="item-note">📝 Ghi chú: ${item.note}</div>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="card-bottom">
+            ${ord.status === 'PENDING' ? `
+              <button class="btn-action btn-cook" onclick="changeStatus('${ord.id}', 'IN_PREPARATION')">🔥 Bắt Đầu Nấu</button>
+            ` : `
+              <button class="btn-action btn-done" onclick="changeStatus('${ord.id}', 'SERVED')">✅ Đã Xong & Bê Ra</button>
+            `}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function setTab(tab, evt) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      evt.target.classList.add('active');
+      activeFilter = tab;
+      renderOrders();
+    }
+
+    function changeStatus(id, newStatus) {
+      const ord = orders.find(o => o.id === id);
+      if (ord) {
+        if (newStatus === 'SERVED') {
+          orders = orders.filter(o => o.id !== id);
+        } else {
+          ord.status = newStatus;
+        }
+        renderOrders();
+      }
+    }
+
+    function playBeepSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.35);
+      } catch(e) {}
+    }
+
+    function addDemoOrder() {
+      playBeepSound();
+      const randNum = Math.floor(Math.random() * 8) + 1;
+      const randCode = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+      orders.unshift({
+        id: `ord-${Date.now()}`, tableNum: randNum, code: randCode, status: 'PENDING', time: 'Vừa xong',
+        items: [
+          { name: 'Lẩu Thái Hải Sản TomYum', qty: 1, note: 'Khách dặn ít cay', status: 'PENDING' },
+          { name: 'Kem Bơ Sáp Dừa Tươi', qty: 2, note: '', status: 'PENDING' }
+        ]
+      });
+      renderOrders();
+    }
+
+    function initSocket() {
+      try {
+        socket = io('http://localhost:5000');
+        socket.on('connect', () => {
+          socket.emit('join:kitchen');
+        });
+        socket.on('order:created', (newOrd) => {
+          playBeepSound();
+          orders.unshift({
+            id: newOrd.id, tableNum: newOrd.table?.tableNumber || 5, code: newOrd.orderCode, status: 'PENDING', time: 'Vừa xong',
+            items: (newOrd.items || []).map(i => ({ name: i.product?.name || 'Món ăn', qty: i.quantity, note: i.itemNote || '' }))
+          });
+          renderOrders();
+        });
+      } catch(e) {}
+    }
+  </script>
+</body>
+</html>
