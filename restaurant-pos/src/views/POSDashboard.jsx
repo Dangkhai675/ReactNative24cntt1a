@@ -18,6 +18,7 @@ import BookingManagementModal from '../components/admin/BookingManagementModal';
 import InvoiceHistoryModal from '../components/admin/InvoiceHistoryModal';
 import ShiftCloseModal from '../components/admin/ShiftCloseModal';
 import OperationsHubModal from '../components/admin/OperationsHubModal';
+import { getAppBaseUrl } from '../utils/appBaseUrl';
 
 // ============= KPI STAT CARD =============
 const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%' }) => (
@@ -495,7 +496,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
           // Tự động dùng IP Wi-Fi LAN để điện thoại quét không bị lỗi "web không khả dụng" do localhost
           const baseUrl = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
             ? `http://192.168.1.109:${window.location.port || '5173'}`
-            : window.location.origin;
+            : getAppBaseUrl();
 
           const qrUrl = `${baseUrl}/?table=${table.id}&token=${tableToken}&view=qr`;
           const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrUrl)}&margin=10`;

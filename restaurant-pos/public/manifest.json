@@ -3,12 +3,13 @@
   "name": "Smart Restaurant POS - Gọi Món & Đặt Bàn",
   "icons": [
     {
-      "src": "/vite.svg",
+      "src": "./favicon.svg",
       "type": "image/svg+xml",
       "sizes": "192x192 512x512"
     }
   ],
-  "start_url": "/?view=qr",
+  "start_url": "./?view=qr",
+  "scope": "./",
   "background_color": "#F8F9FA",
   "theme_color": "#FF6B35",
   "display": "standalone",

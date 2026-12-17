@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Smartphone, Calendar, Monitor, ChefHat, QrCode, X, Copy, Check, Wifi, Globe, ExternalLink } from 'lucide-react';
+import { getAppBaseUrl } from '../utils/appBaseUrl';
 
 const ROLES = [
   {
@@ -43,8 +44,7 @@ const RoleSwitcher = ({ activeRole, onRoleChange }) => {
 
   // Link LAN IP chính xác của máy tính chạy web
   const lanUrl = 'http://192.168.1.109:5173/?table=5&token=tok_b05_secure_7b31&view=qr';
-  // Link Online toàn cầu Cloudflare HTTPS (quét được từ mọi điện thoại 4G/5G/Wi-Fi không lo chặn)
-  const onlineUrl = 'https://publication-walked-thats-digital.trycloudflare.com/?table=5&token=tok_b05_secure_7b31&view=qr';
+  const onlineUrl = `${getAppBaseUrl()}/?table=5&token=tok_b05_secure_7b31&view=qr`;
 
   const currentUrl = activeTab === 'wifi' ? lanUrl : onlineUrl;
   const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(currentUrl)}&margin=10`;
@@ -149,7 +149,7 @@ const RoleSwitcher = ({ activeRole, onRoleChange }) => {
                 </div>
                 <div className="flex items-start gap-1.5">
                   <span className="font-bold text-blue-800">✓</span>
-                  <span className="text-blue-900">Nếu hiện trang xác nhận loca.lt, bấm <strong>"Click to Continue"</strong>.</span>
+                  <span className="text-blue-900">Quét mã để mở website POS qua kết nối Internet.</span>
                 </div>
               </div>
             )}

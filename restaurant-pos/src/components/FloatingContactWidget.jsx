@@ -109,7 +109,7 @@ const FloatingContactWidget = () => {
             {/* Ảnh mã QR Zalo thực tế của Đăng Khải */}
             <div className="rounded-2xl overflow-hidden border-2 border-blue-100 shadow-md p-1 bg-gradient-to-b from-blue-50 to-white max-w-[280px] mx-auto mb-4">
               <img
-                src="/zalo-qr.jpg?v=2"
+                src={`${import.meta.env.BASE_URL}zalo-qr.jpg?v=2`}
                 alt="Mã QR Zalo Đăng Khải"
                 className="w-full h-auto rounded-xl object-contain shadow-inner"
               />

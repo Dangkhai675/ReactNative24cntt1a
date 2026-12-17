@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { QrCode, Printer, X, Globe, Wifi, Phone, MapPin, Check, Copy, ExternalLink, Sparkles } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
+import { getAppBaseUrl } from '../utils/appBaseUrl';
 
 const TABLE_TOKENS = {
   1: 'tok_b01_secure_a89f',
@@ -19,15 +20,9 @@ const TABLE_TOKENS = {
 
 const TableQRPrintModal = ({ isOpen, onClose }) => {
   const { tables, restaurantInfo, addToast } = useRestaurant();
-  // Domain HTTPS Cloudflare toàn cầu giúp điện thoại quét từ mọi nơi (Wi-Fi, 4G, 5G)
-  const CLOUDFLARE_DOMAIN = 'https://publication-walked-thats-digital.trycloudflare.com';
-
   const getInitialDomain = () => {
-    if (typeof window === 'undefined') return CLOUDFLARE_DOMAIN;
-    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-      return CLOUDFLARE_DOMAIN;
-    }
-    return window.location.origin;
+    if (typeof window === 'undefined') return '';
+    return getAppBaseUrl();
   };
 
   const [domain, setDomain] = useState(getInitialDomain());
@@ -141,17 +136,10 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
             </button>
             <button
               type="button"
-              onClick={() => setDomain('https://hot-bobcats-wish.loca.lt')}
+              onClick={() => setDomain(getAppBaseUrl())}
               className="px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded-lg font-bold transition-all"
             >
-              🌍 Link Online 4G/5G (loca.lt)
-            </button>
-            <button
-              type="button"
-              onClick={() => setDomain(window.location.origin)}
-              className="px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg font-bold transition-all"
-            >
-              💻 {window.location.origin}
+              🌍 Website hiện tại (4G/5G)
             </button>
           </div>
         </div>
