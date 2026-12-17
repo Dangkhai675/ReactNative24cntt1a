@@ -1,16 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { RestaurantProvider, useRestaurant } from './context/RestaurantContext';
 import { ToastContainer } from './components/ToastContainer';
 import LoginView from './views/LoginView';
-import QROrderView from './views/QROrderView';
-import BookingView from './views/BookingView';
-import POSDashboard from './views/POSDashboard';
-import KitchenDisplay from './views/KitchenDisplay';
 import FloatingContactWidget from './components/FloatingContactWidget';
 import { getAppBaseUrl } from './utils/appBaseUrl';
 import { t } from './data/i18n';
 import { UtensilsCrossed, LogOut, Shield, Smartphone, Calendar, ChefHat, Monitor } from 'lucide-react';
 import './index.css';
+
+const QROrderView = lazy(() => import('./views/QROrderView'));
+const BookingView = lazy(() => import('./views/BookingView'));
+const POSDashboard = lazy(() => import('./views/POSDashboard'));
+const KitchenDisplay = lazy(() => import('./views/KitchenDisplay'));
+
+const LoadingView = () => (
+  <div className="min-h-[40vh] flex items-center justify-center text-sm font-semibold text-gray-500">
+    <span className="spinner mr-2 h-4 w-4 border-2 border-gray-300 border-t-orange-500" />
+    Đang tải màn hình...
+  </div>
+);
 
 // Kiểm tra xem URL có thuộc phân hệ Quản trị / Nhân viên hay không
 const checkIsAdminUrl = () => {
@@ -94,7 +102,9 @@ const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
 
       {/* Nội dung giao diện khách hàng */}
       <main className="flex-1">
-        {activeTab === 'qr' ? <QROrderView /> : <BookingView />}
+        <Suspense fallback={<LoadingView />}>
+          {activeTab === 'qr' ? <QROrderView /> : <BookingView />}
+        </Suspense>
       </main>
 
       {/* Chân trang thông tin khách hàng & link kín đáo sang cổng nội bộ */}
@@ -216,16 +226,18 @@ const AdminApp = ({ user, onLogout }) => {
 
       {/* Main View Area */}
       <div className="flex-1 pt-[48px] sm:pt-[54px]">
-        {activeRole === 'customer' ? (
-          <CustomerApp
-            isStaffLoggedIn
-            onGoToAdmin={() => setActiveRole('pos')}
-          />
-        ) : activeRole === 'pos' ? (
-          <POSDashboard user={user} />
-        ) : (
-          <KitchenDisplay />
-        )}
+        <Suspense fallback={<LoadingView />}>
+          {activeRole === 'customer' ? (
+            <CustomerApp
+              isStaffLoggedIn
+              onGoToAdmin={() => setActiveRole('pos')}
+            />
+          ) : activeRole === 'pos' ? (
+            <POSDashboard user={user} />
+          ) : (
+            <KitchenDisplay />
+          )}
+        </Suspense>
       </div>
 
       {/* Mobile Bottom Navigation Bar (Đặc biệt cho màn hình điện thoại) */}
