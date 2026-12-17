@@ -26,14 +26,44 @@ const readStoredValue = (key, initialValue) => {
 
 const usePersistedState = (key, initialValue) => {
   const [value, setValue] = useState(() => readStoredValue(key, initialValue));
+  const storageKey = `${STORAGE_PREFIX}${key}`;
+  const fallbackRef = useRef(typeof initialValue === 'function' ? initialValue() : initialValue);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(value));
+      const serialized = JSON.stringify(value);
+      if (window.localStorage.getItem(storageKey) !== serialized) {
+        window.localStorage.setItem(storageKey, serialized);
+      }
     } catch (error) {
       console.warn(`Could not persist POS data for "${key}".`, error);
     }
-  }, [key, value]);
+  }, [key, storageKey, value]);
+
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.storageArea !== window.localStorage || event.key !== storageKey) return;
+
+      if (event.newValue === null) {
+        setValue(fallbackRef.current);
+        return;
+      }
+
+      try {
+        const nextValue = JSON.parse(event.newValue);
+        const fallback = fallbackRef.current;
+        if (Array.isArray(fallback) && !Array.isArray(nextValue)) return;
+        if (fallback && typeof fallback === 'object'
+          && (!nextValue || typeof nextValue !== 'object' || Array.isArray(nextValue))) return;
+        setValue(current => JSON.stringify(current) === event.newValue ? current : nextValue);
+      } catch (error) {
+        console.warn(`Could not sync persisted POS data for "${key}".`, error);
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [key, storageKey]);
 
   return [value, setValue];
 };
