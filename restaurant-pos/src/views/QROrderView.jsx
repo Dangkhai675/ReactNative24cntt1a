@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search, ShoppingCart, Bell, CreditCard, Star, Plus, Minus, X, ChevronUp,
   Clock, CheckCircle, ChefHat, Utensils, Shield, QrCode, Users, Sparkles,
@@ -10,13 +10,15 @@ import { useRestaurant } from '../context/RestaurantContext';
 import { MENU_CATEGORIES, MENU_LABELS, formatPrice } from '../data/mockData';
 import { LANGUAGES, CATEGORY_LABELS_I18N, MENU_TAG_I18N, ALLERGEN_LABELS_I18N, t } from '../data/i18n';
 import VietQRPaymentModal from '../components/VietQRPaymentModal';
-import { AIRecommender } from '../components/AIRecommender';
-import { SpinWheel } from '../components/SpinWheel';
 import CustomerCartModal from '../components/CustomerCartModal';
 import CustomerBillModal from '../components/CustomerBillModal';
 import CustomerMemberModal from '../components/CustomerMemberModal';
 import CustomerReviewModal from '../components/CustomerReviewModal';
 import BillSplitter from '../components/BillSplitter';
+import Modal from '../components/ui/Modal';
+
+const AIRecommender = lazy(() => import('../components/AIRecommender'));
+const SpinWheel = lazy(() => import('../components/SpinWheel'));
 
 // Mock Token Bàn ăn bảo mật (tránh sửa URL gian lận)
 const TABLE_TOKENS = {
@@ -38,7 +40,7 @@ const HERO_BANNERS = [
     subtitle: 'Nhập mã VIP20 giảm ngay 20% khi thanh toán bàn',
     badge: 'Code: VIP20',
     icon: '🔥',
-    bgGradient: 'from-orange-600 via-red-600 to-rose-600',
+    bgGradient: 'from-orange-900 via-orange-800 to-orange-700',
     actionText: 'Lấy mã 20%',
     type: 'coupon',
     coupon: 'VIP20',
@@ -51,7 +53,7 @@ const HERO_BANNERS = [
     subtitle: 'Trợ lý AI tự phối combo ngon chuẩn vị theo ngân sách',
     badge: 'Gợi Ý AI',
     icon: '✨',
-    bgGradient: 'from-indigo-600 via-purple-600 to-pink-600',
+    bgGradient: 'from-orange-900 via-orange-800 to-orange-700',
     actionText: 'Gợi ý ngay',
     type: 'ai',
   },
@@ -63,7 +65,7 @@ const HERO_BANNERS = [
     subtitle: 'Quay trúng voucher 50.000đ & món tráng miệng miễn phí',
     badge: 'Quà 100%',
     icon: '🎡',
-    bgGradient: 'from-amber-500 via-orange-500 to-red-500',
+    bgGradient: 'from-orange-900 via-orange-800 to-orange-700',
     actionText: 'Quay thưởng',
     type: 'spin',
   },
@@ -117,39 +119,31 @@ const ItemModal = ({ item, onClose, onAdd, lang = 'vi', darkMode = false, largeT
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center modal-overlay" onClick={onClose}>
-      <div
-        className={`w-full max-w-md rounded-t-3xl animate-slide-up overflow-hidden shadow-2xl ${darkMode ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'}`}
-        style={{ maxHeight: '92vh' }}
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Item image */}
-        <div className="relative h-48 overflow-hidden">
-          <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center text-white transition-all"
-          >
-            <X className="w-5 h-5" />
-          </button>
-          <div className="absolute bottom-3 left-4 right-4">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] bg-orange-500 text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                {CATEGORY_LABELS_I18N[item.category]?.[lang] || item.category?.toUpperCase()}
-              </span>
-              {item.calories && (
-                <span className="text-[10px] bg-black/60 text-amber-300 font-bold px-2 py-0.5 rounded-full">
-                  🔥 {item.calories} kcal
-                </span>
-              )}
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={item.name}
+      description={item.description}
+      width="520px"
+      className={darkMode ? 'customer-modal-dark' : 'customer-item-modal'}
+      footer={(
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-[var(--text-muted)]">Số lượng</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="ui-icon-button" aria-label="Giảm số lượng"><Minus size={18} /></button>
+              <span className="w-8 text-center font-black text-sm tabular-nums">{quantity}</span>
+              <button type="button" onClick={() => setQuantity(q => q + 1)} className="ui-icon-button" aria-label="Tăng số lượng"><Plus size={18} /></button>
             </div>
-            <h2 className="text-white font-black text-xl leading-tight mt-1">{item.name}</h2>
-            <p className="text-white/80 text-xs mt-0.5 line-clamp-1">{item.description}</p>
           </div>
+          <button type="button" onClick={handleAdd} className="ui-button ui-button--primary w-full">
+            <Plus size={18} /> Thêm vào giỏ · {formatPrice(totalPrice)}
+          </button>
         </div>
-
-        <div className="overflow-y-auto p-5 space-y-4" style={{ maxHeight: 'calc(92vh - 200px)' }}>
+      )}
+    >
+      <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="mb-4 h-24 w-24 rounded-xl object-cover" />
+      <div className="space-y-4">
           {/* Cảnh báo dị ứng & dinh dưỡng */}
           {(item.allergens?.length > 0 || item.calories) && (
             <div className={`rounded-2xl p-3 border text-xs space-y-1.5 ${
@@ -311,188 +305,96 @@ const ItemModal = ({ item, onClose, onAdd, lang = 'vi', darkMode = false, largeT
               value={note}
               onChange={e => setNote(e.target.value)}
               placeholder="VD: Không bỏ hành lá, mang ra đĩa riêng..."
-              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-gray-200 text-xs focus:border-orange-500 outline-none"
+              className="w-full min-h-11 px-3.5 py-2.5 rounded-xl border-2 border-gray-200 text-base focus:border-orange-500 outline-none"
             />
           </div>
-
-          {/* Quantity & Add button */}
-          <div className="flex items-center gap-3 pt-2">
-            <div className="flex items-center gap-2 bg-gray-100 rounded-xl p-1">
-              <button
-                type="button"
-                onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                className="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center font-black btn-press"
-              >
-                <Minus className="w-3.5 h-3.5 text-gray-700" />
-              </button>
-              <span className="w-7 text-center font-black text-gray-900 text-sm">{quantity}</span>
-              <button
-                type="button"
-                onClick={() => setQuantity(q => q + 1)}
-                className="w-8 h-8 rounded-lg bg-orange-500 shadow-sm flex items-center justify-center text-white font-black btn-press"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="flex-1 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white py-3.5 rounded-xl font-black text-xs transition-all btn-press shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Thêm vào giỏ · {formatPrice(totalPrice)}
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 
 // ============= SERVICE CALL MODAL (NÚT GỌI PHỤC VỤ NHANH) =============
 const ServiceCallModal = ({ isOpen, onClose, onCallService }) => {
-  if (!isOpen) return null;
+  const [sentMessage, setSentMessage] = useState('');
+  useEffect(() => {
+    if (isOpen) setSentMessage('');
+  }, [isOpen]);
 
   const quickActions = [
-    { id: 'water', label: 'Xin tiếp nước lọc', icon: <Droplets className="w-5 h-5 text-blue-500" />, desc: 'Bình nước mát lạnh miễn phí' },
-    { id: 'ice', label: 'Xin thêm xô đá', icon: <IceCream className="w-5 h-5 text-cyan-500" />, desc: 'Đá bi tinh khiết' },
-    { id: 'napkin', label: 'Xin khăn lạnh / Giấy ăn', icon: <FileText className="w-5 h-5 text-amber-500" />, desc: 'Giấy lụa mềm & khăn thơm' },
-    { id: 'utensils', label: 'Đổi chén / dĩa / muỗng nĩa', icon: <Utensils className="w-5 h-5 text-emerald-500" />, desc: 'Bộ đồ ăn sạch khử khuẩn' },
-    { id: 'check', label: 'Yêu cầu kiểm đồ / kiểm món', icon: <CheckCircle className="w-5 h-5 text-purple-500" />, desc: 'Đối chiếu các món đã ra' },
+    { id: 'water', label: 'Xin tiếp nước lọc', icon: <Droplets className="w-6 h-6 text-blue-600" /> },
+    { id: 'ice', label: 'Xin thêm xô đá', icon: <IceCream className="w-6 h-6 text-cyan-600" /> },
+    { id: 'napkin', label: 'Xin khăn lạnh / giấy ăn', icon: <FileText className="w-6 h-6 text-amber-600" /> },
+    { id: 'utensils', label: 'Đổi chén / dĩa / muỗng nĩa', icon: <Utensils className="w-6 h-6 text-emerald-700" /> },
+    { id: 'check', label: 'Yêu cầu kiểm đồ / kiểm món', icon: <CheckCircle className="w-6 h-6 text-purple-700" /> },
+    { id: 'staff', label: 'Gặp nhân viên trực tiếp', icon: <Users className="w-6 h-6 text-[var(--brand)]" /> },
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl p-5 max-w-sm w-full shadow-2xl animate-scale-up" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
-              <Bell className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="font-black text-sm text-gray-900">Gọi Nhân Viên Nhanh</h3>
-              <p className="text-[11px] text-gray-400">Chọn yêu cầu để phục vụ tức thì</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center text-gray-500">
-            <X className="w-4 h-4" />
-          </button>
+    <Modal isOpen={isOpen} onClose={onClose} title="Gọi nhân viên" description="Chọn yêu cầu để chúng tôi hỗ trợ tại bàn." width="520px">
+      {sentMessage ? (
+        <div role="status" className="rounded-2xl bg-[var(--success-soft)] p-5 text-center">
+          <CheckCircle className="mx-auto mb-2 h-10 w-10 text-green-700" />
+          <p className="text-base font-bold">Đã gửi yêu cầu</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">{sentMessage}</p>
+          <button type="button" onClick={onClose} className="ui-button ui-button--primary mt-4 w-full">Đóng</button>
         </div>
-
-        <div className="space-y-2 mb-4">
-          {quickActions.map(act => (
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          {quickActions.map(action => (
             <button
-              key={act.id}
+              key={action.id}
               type="button"
-              onClick={() => onCallService(act.label)}
-              className="w-full flex items-center gap-3 p-3 rounded-2xl bg-gray-50 hover:bg-orange-50 border border-gray-100 hover:border-orange-200 transition-all text-left btn-press group"
+              onClick={() => { onCallService(action.label); setSentMessage(action.label); }}
+              className="min-h-28 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left hover:bg-[var(--brand-soft)]"
             >
-              <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center group-hover:scale-110 transition-transform">
-                {act.icon}
-              </div>
-              <div className="flex-1">
-                <p className="font-extrabold text-xs text-gray-800 group-hover:text-orange-600">{act.label}</p>
-                <p className="text-[10px] text-gray-400">{act.desc}</p>
-              </div>
-              <span className="text-gray-300 group-hover:text-orange-500 font-bold text-sm">›</span>
+              {action.icon}
+              <span className="mt-2 block text-sm font-bold">{action.label}</span>
             </button>
           ))}
         </div>
-
-        <button
-          onClick={() => onCallService('Gặp nhân viên trực tiếp')}
-          className="w-full bg-gray-900 hover:bg-black text-white font-extrabold py-3 rounded-xl text-xs btn-press"
-        >
-          🙋 Gọi nhân viên đến bàn ngay
-        </button>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 };
 
 // ============= ORDER TRACKING MODAL (TIẾN ĐỘ 3 BƯỚC & LƯỢT GỌI) =============
-const OrderTrackingModal = ({ isOpen, onClose, orders, tableNumber, darkMode = false }) => {
-  if (!isOpen) return null;
-
-  const statusMeta = {
-    pending: { label: '⏳ Chờ bếp', cls: 'bg-amber-100 text-amber-800' },
-    cooking: { label: '🔥 Đang chế biến', cls: 'bg-orange-100 text-orange-800' },
-    ready: { label: '✅ Sẵn sàng bưng', cls: 'bg-emerald-100 text-emerald-800' },
-    served: { label: '🍽️ Đã lên bàn', cls: 'bg-blue-100 text-blue-800' },
-  };
+const OrderTrackingModal = ({ isOpen, onClose, orders, tableNumber }) => {
+  const steps = ['Đã nhận', 'Đang chế biến', 'Đã lên món'];
+  const statusLabels = { pending: 'Chờ bếp', cooking: 'Đang chế biến', ready: 'Sẵn sàng bưng', served: 'Đã lên bàn' };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className={`rounded-3xl p-5 max-w-md w-full shadow-2xl animate-scale-up ${darkMode ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'}`} onClick={e => e.stopPropagation()}>
-        <div className={`flex items-center justify-between border-b pb-3 mb-3 ${darkMode ? 'border-gray-800' : 'border-gray-100'}`}>
-          <div>
-            <h3 className="font-black text-sm flex items-center gap-1.5">
-              <span>📋</span> Tiến Độ Món Ăn Bàn {String(tableNumber).padStart(2, '0')}
-            </h3>
-            <p className="text-[11px] text-gray-400">Cập nhật trực tiếp từ nhà bếp</p>
-          </div>
-          <button onClick={onClose} className={`w-7 h-7 rounded-full flex items-center justify-center ${darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-500'}`}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* 3-Step Progress Header */}
-        <div className={`border rounded-2xl p-3 mb-4 ${darkMode ? 'bg-orange-950/30 border-orange-800/40' : 'bg-orange-50 border-orange-100'}`}>
-          <div className="flex items-center justify-between text-center relative">
-            <div className="flex-1 flex flex-col items-center">
-              <div className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow">✓</div>
-              <span className="text-[10px] font-bold mt-1">1. Đã nhận</span>
-            </div>
-            <div className="w-8 h-0.5 bg-orange-300"></div>
-            <div className="flex-1 flex flex-col items-center">
-              <div className="w-7 h-7 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold text-xs shadow animate-pulse">🍳</div>
-              <span className="text-[10px] font-bold text-orange-500 mt-1">2. Đang nấu</span>
-            </div>
-            <div className="w-8 h-0.5 bg-gray-300"></div>
-            <div className="flex-1 flex flex-col items-center">
-              <div className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center font-bold text-xs">🍽️</div>
-              <span className="text-[10px] font-bold text-gray-400 mt-1">3. Lên món</span>
-            </div>
-          </div>
-        </div>
-
-        {/* List of ordered items */}
-        <div className="space-y-2.5 max-h-60 overflow-y-auto mb-4 pr-1">
-          {(!orders || orders.length === 0) ? (
-            <div className="text-center py-8 text-xs text-gray-400">Chưa có món nào được đặt tại bàn này.</div>
-          ) : (
-            orders.map((it, idx) => {
-              const st = statusMeta[it.status] || statusMeta.cooking;
-              const toppingCost = (it.toppings || []).reduce((s, tp) => s + (tp.price || 0), 0);
-              return (
-                <div key={idx} className={`flex items-center justify-between p-2.5 rounded-2xl border ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-100'}`}>
-                  <div className="flex-1 pr-2">
-                    <p className="font-extrabold text-xs">
-                      {it.name} x {it.quantity}{' '}
-                      {it.round && <span className="text-[10px] text-orange-500 font-bold">(Lượt #{it.round})</span>}
-                    </p>
-                    <p className="text-[10px] text-gray-400">
-                      {it.size} · {it.addedBy || it.added_by ? `👤 ${it.addedBy || it.added_by}` : 'Bạn'}
-                      {it.note ? ` · 📝 ${it.note}` : ''}
-                    </p>
+    <Modal isOpen={isOpen} onClose={onClose} title={`Tiến độ món · Bàn ${String(tableNumber).padStart(2, '0')}`} description="Cập nhật trực tiếp từ nhà bếp." width="520px">
+      <ol className="mb-5 space-y-3 border-l-2 border-[var(--border)] pl-4">
+        {steps.map((step, index) => (
+          <li key={step} className="relative text-sm font-semibold">
+            <span className={`absolute -left-[23px] top-0.5 h-3 w-3 rounded-full ${index === 0 ? 'bg-green-600' : index === 1 ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`} />
+            {step}
+          </li>
+        ))}
+      </ol>
+      {!orders?.length ? (
+        <p className="py-6 text-center text-sm text-[var(--text-muted)]">Chưa có món nào được đặt tại bàn này.</p>
+      ) : (
+        <div className="space-y-2">
+          {orders.map((item, index) => {
+            const toppingCost = (item.toppings || []).reduce((sum, topping) => sum + (topping.price || 0), 0);
+            return (
+              <article key={`${item.id || item.name}-${index}`} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold">{item.name} × {item.quantity}</p>
+                    <p className="mt-1 text-sm text-[var(--text-muted)]">{item.size || 'Tiêu chuẩn'}{item.note ? ` · ${item.note}` : ''}</p>
                   </div>
-                  <div className="text-right">
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${st.cls}`}>
-                      {st.label}
-                    </span>
-                    <p className="text-[11px] font-bold text-orange-500 mt-1">{formatPrice((it.price + toppingCost) * it.quantity)}</p>
-                  </div>
+                  <span className="ui-badge ui-badge--brand flex-shrink-0">{statusLabels[item.status] || statusLabels.cooking}</span>
                 </div>
-              );
-            })
-          )}
+                <p className="mt-2 text-sm font-bold text-[var(--brand)]">{formatPrice((item.price + toppingCost) * item.quantity)}</p>
+              </article>
+            );
+          })}
         </div>
-
-        <button onClick={onClose} className="w-full bg-gray-900 text-white font-extrabold py-3 rounded-xl text-xs btn-press">
-          Đóng cửa sổ
-        </button>
-      </div>
-    </div>
+      )}
+      <button type="button" onClick={onClose} className="ui-button ui-button--secondary mt-4 w-full">Đóng</button>
+    </Modal>
   );
 };
 
@@ -547,6 +449,7 @@ const QROrderView = () => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedLabel, setSelectedLabel] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
+  const categoryStripRef = useRef(null);
 
   // 4. Modals State
   const [showCart, setShowCart] = useState(false);
@@ -582,6 +485,14 @@ const QROrderView = () => {
       }
     }
   }, []);
+
+  useEffect(() => {
+    const strip = categoryStripRef.current;
+    const activeCategory = strip?.querySelector(`[data-category="${selectedCategory}"]`);
+    if (!strip || !activeCategory) return;
+    const left = activeCategory.offsetLeft - strip.offsetLeft - (strip.clientWidth - activeCategory.clientWidth) / 2;
+    strip.scrollTo({ left, behavior: 'smooth' });
+  }, [selectedCategory]);
 
   // Lắng nghe sự kiện cuộn trang để tự động thu nhỏ banner phía trên
   useEffect(() => {
@@ -654,7 +565,6 @@ const QROrderView = () => {
   // Xử lý gọi phục vụ nhanh
   const handleQuickService = (serviceName) => {
     requestAttention(activeTable, 'waiter');
-    setShowServiceModal(false);
     addToast(`🛎️ Đã gửi yêu cầu: "${serviceName}"! Nhân viên phục vụ đến ngay.`, 'success');
   };
 
@@ -676,7 +586,7 @@ const QROrderView = () => {
         darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-100'
       }`}>
         {/* Thanh Tiện ích: Ngôn ngữ (VI/EN/KO/ZH), Chế độ Tối, Cỡ chữ lớn, Thành viên, Đánh giá */}
-        <div className={`px-3 py-1.5 border-b flex items-center justify-between gap-1 text-[10px] transition-all ${
+        <div className={`${isScrolled ? 'hidden' : 'px-3 py-1.5 border-b flex items-center justify-between gap-1 text-[10px]'} transition-all ${
           darkMode ? 'bg-gray-950 border-gray-800 text-gray-300' : 'bg-orange-50/70 border-orange-100 text-gray-700'
         }`}>
           {/* Đa ngôn ngữ */}
@@ -748,24 +658,26 @@ const QROrderView = () => {
         </div>
 
         {/* Top Banner Gradient: Thu gọn nhẹ nhàng thành thanh tiêu đề siêu gọn khi cuộn xem món */}
-        <div className={`bg-gradient-to-r from-orange-500 via-amber-500 to-red-500 text-white transition-all duration-300 ${
+        <div className={`bg-[var(--brand-soft)] text-[var(--text)] transition-all duration-300 ${
           isScrolled ? 'px-3 py-1.5 shadow-sm' : 'px-4 pt-3 pb-3'
         }`}>
           <div className="flex items-center justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="text-base sm:text-xl">🍴</span>
-                <h1 className={`text-white font-black tracking-wide leading-tight truncate ${
-                  isScrolled ? 'text-xs' : largeText ? 'text-lg' : 'text-sm sm:text-base'
-                }`}>
-                  VỊ NGON RESTAURANT
-                </h1>
+                {!isScrolled && <span className="text-base sm:text-xl">🍴</span>}
+                {!isScrolled && (
+                  <h1 className={`text-[var(--text)] font-black tracking-wide leading-tight truncate ${
+                    largeText ? 'text-lg' : 'text-sm sm:text-base'
+                  }`}>
+                    VỊ NGON RESTAURANT
+                  </h1>
+                )}
               </div>
 
               {/* Định danh bàn bảo mật hoặc Mang về / Giao hàng */}
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="inline-flex items-center gap-1 bg-white/20 backdrop-blur-md text-white text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full border border-white/30 truncate">
-                  <Shield className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-300 flex-shrink-0" />
+                <span className="inline-flex items-center gap-1 bg-white text-[var(--text)] text-xs font-bold px-2 py-1 rounded-full border border-[var(--border)] truncate">
+                  <Shield className="w-3 h-3 text-emerald-800 flex-shrink-0" />
                   <span>
                     {orderMode === 'dinein'
                       ? `${currentTableInfo?.name} · ${currentTableInfo?.floor}`
@@ -775,7 +687,7 @@ const QROrderView = () => {
                   </span>
                 </span>
                 {!isScrolled && orderMode === 'dinein' && (
-                  <span className="text-[10px] text-orange-100 truncate hidden xs:inline">
+                  <span className="text-xs text-[var(--text-muted)] truncate hidden xs:inline">
                     ({currentTableInfo?.area})
                   </span>
                 )}
@@ -784,35 +696,47 @@ const QROrderView = () => {
 
             {/* Header Action Buttons: Tinh gọn khi lướt */}
             <div className="flex items-center gap-1.5 flex-shrink-0">
+              {isScrolled && (
+                <div className="relative w-28">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    type="search"
+                    inputMode="search"
+                    aria-label={t(lang, 'searchPlaceholder')}
+                    placeholder="Tìm món"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-white pl-8 pr-2 text-base text-[var(--text)]"
+                  />
+                </div>
+              )}
               <button
                 onClick={() => setShowServiceModal(true)}
-                className={`bg-white/20 hover:bg-white/30 text-white rounded-xl transition-all btn-press flex items-center justify-center gap-1 shadow-sm ${
-                  isScrolled ? 'px-2 py-1 text-[10px] font-bold' : 'p-2 sm:p-2.5 flex-col'
-                }`}
+                className="min-h-11 min-w-11 rounded-xl bg-[var(--brand)] text-[#1F1B16] transition-all btn-press flex items-center justify-center gap-1 px-2 shadow-sm"
                 title={t(lang, 'callWaiter')}
               >
                 <Bell className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-bold leading-none">{t(lang, 'callWaiter')}</span>
+                {!isScrolled && <span className="text-xs font-bold leading-none">{t(lang, 'callWaiter')}</span>}
               </button>
-              <button
+              {!isScrolled && <button
                 onClick={() => setShowBillModal(true)}
-                className={`bg-white/20 hover:bg-white/30 text-white rounded-xl transition-all btn-press flex items-center justify-center gap-1 shadow-sm ${
-                  isScrolled ? 'px-2 py-1 text-[10px] font-bold' : 'p-2 sm:p-2.5 flex-col'
+                className={`bg-white hover:bg-orange-50 text-[var(--text)] border border-orange-200 rounded-xl transition-all btn-press flex items-center justify-center gap-1 min-h-11 shadow-sm ${
+                  'px-2 sm:px-3 flex-col'
                 }`}
                 title={t(lang, 'payBill')}
               >
                 <CreditCard className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-bold leading-none">{t(lang, 'payBill')}</span>
-              </button>
+                <span className="text-xs font-bold leading-none">{t(lang, 'payBill')}</span>
+              </button>}
             </div>
           </div>
 
           {/* Chọn Hình thức: Tại bàn / Mang về / Giao hàng & Nhóm gọi món (Tự thu gọn khi lướt) */}
-          <div className={`transition-all duration-300 ease-in-out overflow-hidden ${
+          <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
             isScrolled ? 'max-h-0 opacity-0 mt-0 py-0' : 'max-h-40 opacity-100 mt-2.5 space-y-2'
           }`}>
             {/* Chuyển luồng Tại bàn / Mang về / Giao hàng */}
-            <div className="grid grid-cols-3 gap-1 bg-black/20 p-1 rounded-xl">
+            <div className="grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-orange-200">
               {[
                 { id: 'dinein', label: t(lang, 'modeDineIn'), icon: '🍽️' },
                 { id: 'takeaway', label: t(lang, 'modeTakeaway'), icon: '🛍️' },
@@ -822,8 +746,8 @@ const QROrderView = () => {
                   key={m.id}
                   type="button"
                   onClick={() => setOrderMode(m.id)}
-                  className={`py-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
-                    orderMode === m.id ? 'bg-white text-orange-600 shadow' : 'text-white/85 hover:bg-white/10'
+                  className={`min-h-11 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-1 ${
+                    orderMode === m.id ? 'bg-[var(--brand)] text-[#1F1B16] shadow-sm' : 'text-[var(--text-muted)] hover:bg-[var(--bg)]'
                   }`}
                 >
                   <span>{m.icon}</span>
@@ -833,10 +757,10 @@ const QROrderView = () => {
             </div>
 
             {orderMode === 'dinein' && (
-              <div className="bg-black/20 backdrop-blur-md rounded-2xl p-2 flex items-center justify-between text-xs">
+              <div className="bg-white rounded-2xl p-2 flex items-center justify-between text-sm border border-[var(--border)]">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Users className="w-3.5 h-3.5 text-orange-200 flex-shrink-0" />
-                  <span className="text-orange-100 text-[11px] font-medium flex-shrink-0">{t(lang, 'youAre')}</span>
+                  <span className="text-[var(--text-muted)] text-sm font-medium flex-shrink-0">{t(lang, 'youAre')}</span>
                   <div className="flex gap-1 overflow-x-auto scrollbar-none">
                     {tableMembers.map(m => (
                       <button
@@ -844,7 +768,7 @@ const QROrderView = () => {
                         type="button"
                         onClick={() => setCurrentUser(m.name)}
                         className={`px-2 py-0.5 rounded-lg font-bold text-[11px] transition-all whitespace-nowrap ${
-                          currentUser === m.name ? 'bg-white text-orange-600 shadow' : 'text-white/80 hover:bg-white/10'
+                          currentUser === m.name ? 'bg-[var(--brand-soft)] text-[#8A3100] shadow-sm' : 'text-[var(--text-muted)] hover:bg-[var(--bg)]'
                         }`}
                       >
                         {m.name}
@@ -861,7 +785,7 @@ const QROrderView = () => {
                       addToast(`Đã thêm "${name}" vào nhóm gọi món chung!`, 'success');
                     }
                   }}
-                  className="bg-white/30 hover:bg-white/40 text-white text-[10px] font-bold px-2 py-1 rounded-lg flex-shrink-0 ml-1"
+                  className="min-h-11 bg-[var(--brand-soft)] hover:bg-orange-100 text-[#8A3100] text-sm font-bold px-3 rounded-lg flex-shrink-0 ml-1"
                 >
                   {t(lang, 'addFriend')}
                 </button>
@@ -871,7 +795,7 @@ const QROrderView = () => {
         </div>
 
         {/* ================= HERO PROMOTION CAROUSEL BANNER: TỰ ĐỘNG THU NHỎ VỀ PHÍA TRÊN KHI LƯỚT XUỐNG ================= */}
-        <div className={`transition-all duration-300 ease-in-out overflow-hidden ${
+        <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
           isScrolled ? 'max-h-0 opacity-0 py-0 my-0' : 'max-h-72 opacity-100 px-3 pt-3 pb-1 bg-gradient-to-b from-orange-50/70 to-white'
         }`}>
           <div className="relative rounded-3xl overflow-hidden shadow-lg shadow-orange-500/10 border border-orange-100 transition-all">
@@ -945,13 +869,13 @@ const QROrderView = () => {
         </div>
 
         {/* Quick Discovery Pills: Tự động thu gọn khi cuộn xuống */}
-        <div className={`transition-all duration-300 ease-in-out overflow-hidden ${
+        <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
           isScrolled ? 'max-h-0 opacity-0 py-0' : 'max-h-16 opacity-100 px-3 pb-2 pt-1 flex items-center gap-1.5 overflow-x-auto scrollbar-none'
         }`}>
           <button
             type="button"
             onClick={() => setShowAI(true)}
-            className="flex items-center gap-1 bg-gradient-to-r from-purple-500 to-indigo-600 text-white px-2.5 py-1 rounded-xl text-[11px] font-black shadow-sm whitespace-nowrap btn-press transition-all hover:brightness-110 flex-shrink-0 animate-pulse-ring"
+            className="flex items-center gap-1 bg-[var(--brand-soft)] border border-orange-200 text-[#8A3100] px-2.5 py-1.5 rounded-xl text-sm font-bold shadow-sm whitespace-nowrap btn-press transition-all flex-shrink-0"
           >
             <Sparkles className="w-3 h-3 text-yellow-300" />
             <span>{t(lang, 'aiCombo')}</span>
@@ -960,7 +884,7 @@ const QROrderView = () => {
           <button
             type="button"
             onClick={() => setShowSpin(true)}
-            className="flex items-center gap-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white px-2.5 py-1 rounded-xl text-[11px] font-black shadow-sm whitespace-nowrap btn-press transition-all hover:brightness-110 flex-shrink-0"
+            className="flex items-center gap-1 bg-[var(--brand-soft)] border border-orange-200 text-[#8A3100] px-2.5 py-1.5 rounded-xl text-sm font-bold shadow-sm whitespace-nowrap btn-press transition-all flex-shrink-0"
           >
             <span>🎡</span>
             <span>{t(lang, 'spinWheel')}</span>
@@ -981,7 +905,7 @@ const QROrderView = () => {
         </div>
 
         {/* Real-time Group Notification Banner */}
-        {recentGroupActivity && (
+        {recentGroupActivity && !isScrolled && (
           <div className="bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-1.5 text-white text-[11px] font-bold flex items-center justify-between animate-slide-down">
             <span className="flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
@@ -992,7 +916,7 @@ const QROrderView = () => {
         )}
 
         {/* Search Bar */}
-        <div className="px-4 mt-1 mb-2">
+        <div className={`px-4 mt-1 mb-2 ${isScrolled ? 'hidden' : ''}`}>
           <div className={`relative shadow-md rounded-2xl border ${
             darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'
           }`}>
@@ -1010,11 +934,12 @@ const QROrderView = () => {
         </div>
 
         {/* Categories Horizontal Filter */}
-        <div className="px-4 pb-2 overflow-x-auto scrollbar-none">
+        <div ref={categoryStripRef} className="px-4 pb-2 overflow-x-auto scrollbar-none category-chip-strip">
           <div className="flex gap-2" style={{ minWidth: 'max-content' }}>
             {MENU_CATEGORIES.map(cat => (
               <button
                 key={cat.id}
+                data-category={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all btn-press ${
                   largeText ? 'text-sm' : 'text-xs'
@@ -1033,7 +958,7 @@ const QROrderView = () => {
         </div>
 
         {/* Labels / Filter Badges (Bán chạy, Món chay, Cay) */}
-        <div className="px-4 pb-2.5 flex gap-2 overflow-x-auto scrollbar-none">
+        <div className={`px-4 pb-2.5 flex gap-2 overflow-x-auto scrollbar-none ${isScrolled ? 'hidden' : ''}`}>
           {MENU_LABELS.map(label => (
             <button
               key={label.id}
@@ -1060,49 +985,58 @@ const QROrderView = () => {
             <p className="text-gray-400 font-bold text-sm">{t(lang, 'noItemsFound')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             {filteredItems.map(item => {
               const isAvailable = item.available !== false;
               return (
                 <div
                   key={item.id}
                   onClick={() => isAvailable && setSelectedItem(item)}
-                  className={`rounded-2xl border overflow-hidden shadow-sm flex flex-col justify-between transition-all ${
+                  className={`min-w-0 rounded-2xl border overflow-hidden shadow-sm flex flex-row transition-all ${
                     darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-100'
                   } ${
                     isAvailable ? 'card-hover cursor-pointer' : 'opacity-50 grayscale cursor-not-allowed'
                   }`}
                 >
-                  <div className="relative h-32 overflow-hidden">
-                    <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                  <div className="relative h-24 w-24 flex-shrink-0 overflow-hidden">
+                    <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     {!isAvailable && (
                       <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
+                        <span className="bg-red-600 text-white text-xs font-black px-2 py-0.5 rounded-full uppercase">
                           {t(lang, 'soldOut')}
                         </span>
                       </div>
                     )}
                     {/* Calo badge */}
                     {item.calories && (
-                      <div className="absolute top-2 left-2 bg-black/60 text-amber-300 text-[9px] px-1.5 py-0.5 rounded-md font-bold">
+                      <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded-md font-bold">
                         {item.calories} kcal
                       </div>
                     )}
                     {/* Rating */}
-                    <div className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-lg flex items-center gap-1 font-bold">
+                    <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded-lg flex items-center gap-1 font-bold">
                       <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
                       {item.rating || 4.8}
                     </div>
                   </div>
-                  <div className="p-2.5 flex-1 flex flex-col justify-between">
+                  <div className="min-w-0 flex-1 p-3 flex flex-col justify-between">
                     <div>
-                      <h4 className={`font-extrabold leading-tight line-clamp-1 ${
-                        largeText ? 'text-sm' : 'text-xs'
+                      <h4 className={`font-extrabold leading-tight line-clamp-2 min-h-10 ${
+                          largeText ? 'text-base' : 'text-[15px]'
                       } ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>
                         {item.name}
                       </h4>
+                      {item.labels?.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {MENU_LABELS.filter(label => item.labels.includes(label.id)).slice(0, 2).map(label => (
+                            <span key={label.id} className="ui-badge ui-badge--brand !px-2 !py-0.5">
+                              {label.icon} {MENU_TAG_I18N[label.id]?.[lang] || label.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <p className={`line-clamp-2 mt-1 ${
-                        largeText ? 'text-xs' : 'text-[10px]'
+                        largeText ? 'text-base' : 'text-[15px]'
                       } ${darkMode ? 'text-gray-400' : 'text-gray-400'}`}>
                         {item.description}
                       </p>
@@ -1116,7 +1050,7 @@ const QROrderView = () => {
                               <span
                                 key={al}
                                 title={`${t(lang, 'allergenWarning')}: ${meta[lang] || meta.vi}`}
-                                className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                                className={`text-xs px-1.5 py-0.5 rounded-full font-bold ${
                                   darkMode ? 'bg-red-900/50 text-red-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
                                 }`}
                               >
@@ -1128,7 +1062,7 @@ const QROrderView = () => {
                       )}
                     </div>
                     <div className={`flex items-center justify-between mt-2.5 pt-2 border-t ${darkMode ? 'border-gray-800' : 'border-gray-50'}`}>
-                      <span className={`price-vnd font-black text-orange-500 ${largeText ? 'text-sm' : 'text-xs'}`}>
+                      <span className={`price-vnd font-black text-[#8A3100] ${largeText ? 'text-lg' : 'text-base'}`}>
                         {formatPrice(item.price)}
                       </span>
                       <button
@@ -1138,7 +1072,7 @@ const QROrderView = () => {
                           e.stopPropagation();
                           if (isAvailable) setSelectedItem(item);
                         }}
-                        className="w-7 h-7 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white flex items-center justify-center font-bold text-sm shadow-md shadow-orange-500/20 btn-press"
+                        className="h-11 w-11 min-w-[44px] flex-none rounded-full bg-[var(--brand)] hover:bg-[#D84F08] disabled:bg-gray-300 text-[#1F1B16] flex items-center justify-center font-bold text-xl shadow-sm btn-press"
                       >
                         +
                       </button>
@@ -1152,11 +1086,11 @@ const QROrderView = () => {
       </div>
 
       {/* ================= 3. BOTTOM FLOATING CART & BILL BAR ================= */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-full px-3 max-w-md">
-        <div className="bg-gray-900/95 backdrop-blur-md rounded-2xl p-2 shadow-2xl flex items-center justify-between gap-1.5 border border-white/10">
+      <div className="fixed left-1/2 -translate-x-1/2 z-30 w-full px-3 max-w-md" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+        <div className="bg-white rounded-full p-2 shadow-lg flex items-center justify-between gap-1.5 border border-[var(--border)]">
           <button
             onClick={() => setShowBillModal(true)}
-            className="flex items-center gap-1 bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-300 px-2.5 py-2.5 rounded-xl text-[11px] font-black transition-all btn-press"
+            className="min-h-11 flex items-center gap-1 bg-white hover:bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] px-2.5 rounded-xl text-sm font-bold transition-all btn-press"
             title={t(lang, 'billBtn')}
           >
             <Receipt className="w-3.5 h-3.5" />
@@ -1165,28 +1099,29 @@ const QROrderView = () => {
 
           <button
             onClick={() => setShowTrackingModal(true)}
-            className="flex items-center gap-1 bg-white/10 hover:bg-white/20 text-white px-2.5 py-2.5 rounded-xl text-[11px] font-bold transition-all btn-press"
+            className="min-h-11 flex items-center gap-1 bg-white hover:bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] px-2.5 rounded-xl text-sm font-bold transition-all btn-press"
             title={t(lang, 'tracking')}
           >
             <Clock className="w-3.5 h-3.5 text-orange-400" />
             <span>{t(lang, 'tracking')}</span>
             {sentOrdersCount > 0 && (
-              <span className="bg-orange-500 text-white text-[9px] px-1.5 rounded-full font-black">{sentOrdersCount}</span>
+              <span className="bg-[var(--brand-soft)] text-[#8A3100] text-xs px-1.5 rounded-full font-bold">{sentOrdersCount}</span>
             )}
           </button>
 
-          <button
+          {cartCount > 0 && <button
             onClick={() => setShowCart(true)}
-            className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white px-3 py-2.5 rounded-xl transition-all btn-press shadow-lg shadow-orange-500/30 flex-1 justify-between"
+            className="min-h-11 flex items-center gap-2 bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] px-3 rounded-full transition-all btn-press shadow-sm flex-1 justify-between animate-cart-bounce"
+            aria-label={`${t(lang, 'viewCart')}: ${formatPrice(cartTotal)}`}
           >
             <div className="flex items-center gap-1.5">
-              <div className="bg-white text-orange-600 w-5 h-5 rounded-full flex items-center justify-center font-black text-[11px]">
+              <div className="bg-white text-[#8A3100] w-6 h-6 rounded-full flex items-center justify-center font-black text-xs">
                 {cartCount}
               </div>
-              <span className="font-extrabold text-xs">{t(lang, 'viewCart')}</span>
+              <span className="font-bold text-sm">{t(lang, 'viewCart')}</span>
             </div>
-            <span className="font-black text-xs tracking-wide">{formatPrice(cartTotal)} ›</span>
-          </button>
+            <span className="font-bold text-sm tracking-wide tabular-nums">{formatPrice(cartTotal)} ›</span>
+          </button>}
         </div>
       </div>
 
@@ -1218,6 +1153,7 @@ const QROrderView = () => {
         onClearCart={clearCart}
         onSubmitOrder={submitOrder}
         onOpenTracking={() => setShowTrackingModal(true)}
+        onNotify={addToast}
         lang={lang}
         darkMode={darkMode}
         largeText={largeText}
@@ -1316,30 +1252,34 @@ const QROrderView = () => {
 
       {/* 10. AI Recommender Modal */}
       {showAI && (
-        <AIRecommender
-          isOpen={showAI}
-          menuItems={itemsPool}
-          onClose={() => setShowAI(false)}
-          onAddCombo={(comboItems) => {
-            comboItems.forEach(it => addToCart({ ...it, added_by: currentUser }));
-            setShowAI(false);
-            addToast(`🎉 Đã thêm trọn combo ${comboItems.length} món gợi ý vào giỏ hàng!`, 'success');
-          }}
-        />
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/40 text-white">Đang tải gợi ý món…</div>}>
+          <AIRecommender
+            isOpen={showAI}
+            menuItems={itemsPool}
+            onClose={() => setShowAI(false)}
+            onAddCombo={(comboItems) => {
+              comboItems.forEach(it => addToCart({ ...it, added_by: currentUser }));
+              setShowAI(false);
+              addToast(`🎉 Đã thêm trọn combo ${comboItems.length} món gợi ý vào giỏ hàng!`, 'success');
+            }}
+          />
+        </Suspense>
       )}
 
       {/* 11. Spin Wheel Modal */}
       {showSpin && (
-        <SpinWheel
-          onClose={() => setShowSpin(false)}
-          onWin={(prize) => {
-            const vch = addWonVoucher(prize);
-            if (vch) {
-              setAppliedDiscount(vch);
-            }
-            addToast(`🎁 Chúc mừng bạn đã trúng: ${prize.label}! Đã lưu vào Trang Thành viên & tự áp dụng ưu đãi.`, 'success');
-          }}
-        />
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/40 text-white">Đang tải vòng quay…</div>}>
+          <SpinWheel
+            onClose={() => setShowSpin(false)}
+            onWin={(prize) => {
+              const vch = addWonVoucher(prize);
+              if (vch) {
+                setAppliedDiscount(vch);
+              }
+              addToast(`🎁 Chúc mừng bạn đã trúng: ${prize.label}! Đã lưu vào Trang Thành viên & tự áp dụng ưu đãi.`, 'success');
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

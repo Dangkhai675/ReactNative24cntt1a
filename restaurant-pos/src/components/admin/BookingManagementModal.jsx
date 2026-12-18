@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Calendar, QrCode, CheckCircle, XCircle, AlertTriangle, Search, Clock } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
+import Modal from '../ui/Modal';
 
 const BookingManagementModal = ({ isOpen, onClose }) => {
   const { bookings, tables, approveBooking, cancelBooking, checkInBooking } = useRestaurant();
@@ -38,24 +39,14 @@ const BookingManagementModal = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-dark-900 text-white flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-base sm:text-lg">QUẢN LÝ ĐẶT BÀN & CHECK-IN LỄ TÂN</h2>
-              <p className="text-xs text-gray-300">Duyệt lịch theo ngày, quét mã VN-xxxxxx check-in & xử lý cọc</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Quản lý đặt bàn & check-in"
+      description="Duyệt lịch, check-in bằng mã vé và xử lý tiền cọc."
+      width="1100px"
+      className="animate-scale-up"
+    >
         {/* Check-in Scanner Bar */}
         <form onSubmit={handleQuickCheckIn} className="p-3.5 bg-purple-50 border-b border-purple-100 flex flex-wrap items-center gap-2 flex-shrink-0">
           <div className="flex items-center gap-1.5 text-xs font-black text-purple-900">
@@ -197,8 +188,7 @@ const BookingManagementModal = ({ isOpen, onClose }) => {
             })
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

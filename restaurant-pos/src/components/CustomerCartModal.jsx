@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X, Plus, Minus, Trash2, ShoppingBag, CheckCircle, Clock,
   Send, ChefHat, Utensils, MapPin, Phone, User
@@ -27,6 +27,7 @@ const CustomerCartModal = ({
   onClearCart,
   onSubmitOrder,
   onOpenTracking,
+  onNotify,
   lang = 'vi',
   darkMode = false,
   largeText = false,
@@ -34,6 +35,21 @@ const CustomerCartModal = ({
   const [activeTab, setActiveTab] = useState('cart'); // 'cart' | 'sent'
   const [orderNote, setOrderNote] = useState('');
   const [sentConfirmation, setSentConfirmation] = useState(null);
+  const swipeStartRef = useRef({});
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -57,11 +73,11 @@ const CustomerCartModal = ({
     if (cart.length === 0) return;
     if (orderMode !== 'dinein') {
       if (!deliveryInfo.name?.trim() || !deliveryInfo.phone?.trim()) {
-        alert('Vui lòng nhập Họ tên và Số điện thoại người nhận!');
+        onNotify?.('Vui lòng nhập Họ tên và Số điện thoại người nhận!', 'error');
         return;
       }
       if (orderMode === 'delivery' && !deliveryInfo.address?.trim()) {
-        alert('Vui lòng nhập Địa chỉ giao hàng!');
+        onNotify?.('Vui lòng nhập Địa chỉ giao hàng!', 'error');
         return;
       }
     }
@@ -83,11 +99,15 @@ const CustomerCartModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[rgba(31,27,22,0.5)] backdrop-blur-sm animate-fade-in p-0 md:p-4"
       onClick={handleCloseModal}
     >
       <div
-        className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92vh] animate-slide-up ${cardBg}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-cart-title"
+        tabIndex={-1}
+        className={`w-full max-w-md rounded-t-[20px] md:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[calc(100dvh-32px)] pb-[env(safe-area-inset-bottom)] animate-slide-up ${cardBg}`}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -97,7 +117,7 @@ const CustomerCartModal = ({
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <h3 className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>{t(lang, 'cartTitle')}</h3>
+              <h3 id="customer-cart-title" className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>{t(lang, 'cartTitle')}</h3>
               <p className="text-[11px] text-orange-100 font-semibold">
                 {orderMode === 'dinein'
                   ? tableName
@@ -109,7 +129,7 @@ const CustomerCartModal = ({
           </div>
           <button
             onClick={handleCloseModal}
-            className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center"
+            className="w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -251,6 +271,7 @@ const CustomerCartModal = ({
                             <Phone className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
                             <input
                               type="tel"
+                              inputMode="tel"
                               placeholder={t(lang, 'customerPhone')}
                               value={deliveryInfo.phone || ''}
                               onChange={e => onChangeDeliveryInfo?.({ ...deliveryInfo, phone: e.target.value })}
@@ -290,14 +311,23 @@ const CustomerCartModal = ({
                     {/* Danh sách món mới trong giỏ */}
                     <div className="space-y-2.5">
                       {cart.map(item => (
-                        <div key={item.cartId} className={`p-3 rounded-2xl border flex items-start gap-3 ${subCardBg}`}>
+                        <div
+                          key={item.cartId}
+                          onTouchStart={event => { swipeStartRef.current[item.cartId] = event.touches[0].clientX; }}
+                          onTouchEnd={event => {
+                            const startX = swipeStartRef.current[item.cartId];
+                            delete swipeStartRef.current[item.cartId];
+                            if (startX - event.changedTouches[0].clientX > 72) onUpdateCartItem(item.cartId, 0);
+                          }}
+                          className={`p-3 rounded-2xl border flex items-start gap-3 ${subCardBg}`}
+                        >
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2">
                               <h4 className={`font-black truncate ${largeText ? 'text-base' : 'text-xs'}`}>{item.name}</h4>
                               <button
                                 type="button"
                                 onClick={() => onUpdateCartItem(item.cartId, 0)}
-                                className="text-red-400 hover:text-red-600 p-1"
+                                className="min-h-11 min-w-11 rounded-lg text-red-600 hover:bg-red-50 flex items-center justify-center"
                                 title="Xóa món"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -324,7 +354,7 @@ const CustomerCartModal = ({
                                 <button
                                   type="button"
                                   onClick={() => onUpdateCartItem(item.cartId, item.quantity - 1)}
-                                  className={`w-6 h-6 rounded-lg border flex items-center justify-center font-black text-xs ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}
+                                  className={`h-11 w-11 rounded-lg border flex items-center justify-center font-black text-xs ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}
                                 >
                                   <Minus className="w-3 h-3" />
                                 </button>
@@ -332,7 +362,7 @@ const CustomerCartModal = ({
                                 <button
                                   type="button"
                                   onClick={() => onUpdateCartItem(item.cartId, item.quantity + 1)}
-                                  className="w-6 h-6 rounded-lg bg-orange-500 text-white flex items-center justify-center font-black text-xs"
+                                  className="h-11 w-11 rounded-lg bg-orange-500 text-white flex items-center justify-center font-black text-xs"
                                 >
                                   <Plus className="w-3 h-3" />
                                 </button>
@@ -360,7 +390,7 @@ const CustomerCartModal = ({
                         value={orderNote}
                         onChange={e => setOrderNote(e.target.value)}
                         placeholder={t(lang, 'commonNotePlaceholder')}
-                        className={`w-full px-3 py-2.5 rounded-xl border text-xs outline-none focus:border-orange-500 ${darkMode ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
+                        className={`w-full px-3 py-2.5 rounded-xl border text-base outline-none focus:border-orange-500 ${darkMode ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
                       />
                     </div>
                   </>
@@ -451,7 +481,7 @@ const CustomerCartModal = ({
                 <button
                   type="button"
                   onClick={handleConfirmSend}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-black text-sm shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 btn-press"
+                  className="w-full min-h-11 py-3.5 rounded-2xl bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] font-black text-sm shadow-sm flex items-center justify-center gap-2 btn-press"
                 >
                   <Send className="w-4 h-4" />
                   <span>{t(lang, 'sendToKitchen')} · {formatPrice(cartTotal)}</span>

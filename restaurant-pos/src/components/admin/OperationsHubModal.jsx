@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X, Tag, LayoutGrid, Package, Users, ShieldCheck, MessageSquareHeart,
   Plus, Edit3, Trash2, KeyRound, Clock, GripVertical, Send, ArrowUp, ArrowDown,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
+import Modal from '../ui/Modal';
 
 const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotions' }) => {
   const {
@@ -18,6 +19,10 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
   } = useRestaurant();
 
   const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (isOpen) setActiveTab(initialTab);
+  }, [isOpen, initialTab]);
 
   // Promotions state
   const [promoForm, setPromoForm] = useState({ code: '', label: '', type: 'percent', value: 10, minOrder: 0, expiry: '2026-12-31' });
@@ -94,19 +99,14 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl max-w-5xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-dark-900 text-white flex items-center justify-between flex-shrink-0">
-          <div>
-            <h2 className="font-black text-base sm:text-lg">TRUNG TÂM QUẢN TRỊ VẬN HÀNH NHÀ HÀNG</h2>
-            <p className="text-xs text-gray-300">Khuyến mãi · Sơ đồ bàn kéo thả · Kho & Định mức · Nhân viên · Audit Log · CRM</p>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Quản trị vận hành nhà hàng"
+      description="Khuyến mãi · Sơ đồ bàn · Kho · Nhân viên · Nhật ký · CRM"
+      width="1280px"
+      className="animate-scale-up"
+    >
         {/* Navigation Tabs */}
         <div className="px-4 py-2.5 bg-gray-100 border-b border-gray-200 flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-shrink-0">
           {tabs.map(tb => (
@@ -147,8 +147,8 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
                       <option value="percent">Giảm theo %</option>
                       <option value="fixed">Giảm tiền (VNĐ)</option>
                     </select>
-                    <input type="number" required placeholder="Giá trị (% hoặc đ)" value={promoForm.value} onChange={e => setPromoForm({ ...promoForm, value: e.target.value })} className="px-3 py-2 bg-white border rounded-xl font-bold" />
-                    <input type="number" placeholder="Đơn tối thiểu (đ)" value={promoForm.minOrder} onChange={e => setPromoForm({ ...promoForm, minOrder: e.target.value })} className="px-3 py-2 bg-white border rounded-xl" />
+                    <input type="number" inputMode="numeric" required placeholder="Giá trị (% hoặc đ)" value={promoForm.value} onChange={e => setPromoForm({ ...promoForm, value: e.target.value })} className="px-3 py-2 bg-white border rounded-xl font-bold" />
+                    <input type="number" inputMode="numeric" placeholder="Đơn tối thiểu (đ)" value={promoForm.minOrder} onChange={e => setPromoForm({ ...promoForm, minOrder: e.target.value })} className="px-3 py-2 bg-white border rounded-xl" />
                     <input type="date" value={promoForm.expiry} onChange={e => setPromoForm({ ...promoForm, expiry: e.target.value })} className="px-3 py-2 bg-white border rounded-xl" />
                   </div>
                   <button type="submit" className="bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-black btn-press">Lưu mã giảm giá</button>
@@ -193,7 +193,7 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
               {isManager && (
                 <form onSubmit={handleSaveTable} className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center gap-2 text-xs">
                   <input type="text" required placeholder="Tên bàn (VD: Bàn 13 VIP)" value={tableForm.name} onChange={e => setTableForm({ ...tableForm, name: e.target.value })} className="px-3 py-2 bg-white border rounded-xl font-bold flex-1 min-w-[140px]" />
-                  <input type="number" required min="1" max="20" placeholder="Số chỗ" value={tableForm.capacity} onChange={e => setTableForm({ ...tableForm, capacity: e.target.value })} className="w-20 px-3 py-2 bg-white border rounded-xl font-bold" />
+                  <input type="number" inputMode="numeric" required min="1" max="20" placeholder="Số chỗ" value={tableForm.capacity} onChange={e => setTableForm({ ...tableForm, capacity: e.target.value })} className="w-20 px-3 py-2 bg-white border rounded-xl font-bold" />
                   <select value={tableForm.area} onChange={e => setTableForm({ ...tableForm, area: e.target.value })} className="px-3 py-2 bg-white border rounded-xl font-bold">
                     <option value="indoor">Trong nhà</option>
                     <option value="garden">Sân vườn</option>
@@ -284,6 +284,7 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
+                          inputMode="numeric"
                           placeholder="+SL"
                           value={restockMap[ing.id] || ''}
                           onChange={e => setRestockMap({ ...restockMap, [ing.id]: e.target.value })}
@@ -315,7 +316,7 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
                   <select value={recipeIng} onChange={e => setRecipeIng(e.target.value)} className="px-3 py-2 bg-white border rounded-xl font-bold">
                     {ingredients.map(i => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
                   </select>
-                  <input type="number" step="0.05" value={recipeQty} onChange={e => setRecipeQty(e.target.value)} className="w-20 px-3 py-2 bg-white border rounded-xl font-bold" />
+                  <input type="number" inputMode="numeric" step="0.05" value={recipeQty} onChange={e => setRecipeQty(e.target.value)} className="w-20 px-3 py-2 bg-white border rounded-xl font-bold" />
                   <button onClick={() => updateRecipe(recipeItem, recipeIng, recipeQty)} className="px-4 py-2 rounded-xl bg-amber-600 text-white font-black">
                     Lưu định mức
                   </button>
@@ -458,8 +459,7 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

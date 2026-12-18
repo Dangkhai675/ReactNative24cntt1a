@@ -5,7 +5,7 @@ import LoginView from './views/LoginView';
 import FloatingContactWidget from './components/FloatingContactWidget';
 import { getAppBaseUrl } from './utils/appBaseUrl';
 import { t } from './data/i18n';
-import { UtensilsCrossed, LogOut, Shield, Smartphone, Calendar, ChefHat, Monitor } from 'lucide-react';
+import { UtensilsCrossed, LogOut, Shield, Smartphone, Calendar, ChefHat, Monitor, Moon, Sun } from 'lucide-react';
 import './index.css';
 
 const QROrderView = lazy(() => import('./views/QROrderView'));
@@ -72,9 +72,9 @@ const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
           <div className={`flex p-1 rounded-xl ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
             <button
               onClick={() => setActiveTab('qr')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all btn-press ${
+              className={`min-h-11 flex items-center gap-1.5 px-3 rounded-lg text-sm font-bold transition-all btn-press ${
                 activeTab === 'qr'
-                  ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-sm'
+                  ? 'bg-[#E8590C] text-[#1F1B16] shadow-sm'
                   : darkMode
                   ? 'text-gray-300 hover:text-white'
                   : 'text-gray-600 hover:text-gray-900'
@@ -85,9 +85,9 @@ const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
             </button>
             <button
               onClick={() => setActiveTab('booking')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all btn-press ${
+              className={`min-h-11 flex items-center gap-1.5 px-3 rounded-lg text-sm font-bold transition-all btn-press ${
                 activeTab === 'booking'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm'
+                  ? 'bg-[#E8590C] text-[#1F1B16] shadow-sm'
                   : darkMode
                   ? 'text-gray-300 hover:text-white'
                   : 'text-gray-600 hover:text-gray-900'
@@ -141,6 +141,7 @@ const CustomerApp = ({ onGoToAdmin, isStaffLoggedIn = false }) => {
 // =========================================================================
 const AdminApp = ({ user, onLogout }) => {
   const { setCurrentStaff } = useRestaurant();
+  const [internalDarkMode, setInternalDarkMode] = useState(false);
   const getAllowedRoles = (account) => {
     if (account.staffRole === 'manager') return ['customer', 'pos', 'kitchen'];
     if (account.staffRole === 'kitchen' || account.role === 'kitchen') return ['customer', 'kitchen'];
@@ -163,6 +164,13 @@ const AdminApp = ({ user, onLogout }) => {
     }
   }, [activeRole, allowedRoles.join('|')]);
 
+  useEffect(() => {
+    document.documentElement.dataset.internalTheme = internalDarkMode ? 'dark' : 'light';
+    return () => {
+      delete document.documentElement.dataset.internalTheme;
+    };
+  }, [internalDarkMode]);
+
   const allAdminRoles = [
     { id: 'customer', icon: <Smartphone className="w-4 h-4" />, label: 'Khách hàng' },
     { id: 'pos', icon: <Monitor className="w-4 h-4" />, label: user.staffRole === 'manager' ? 'Chủ / Quản lý' : 'Thu ngân' },
@@ -182,7 +190,7 @@ const AdminApp = ({ user, onLogout }) => {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center font-bold text-white shadow-md text-sm flex-shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#E8590C] flex items-center justify-center font-bold text-[#1F1B16] shadow-sm text-sm flex-shrink-0">
               🍴
             </div>
             <div className="truncate">
@@ -199,9 +207,9 @@ const AdminApp = ({ user, onLogout }) => {
               <button
                 key={r.id}
                 onClick={() => handleRoleChange(r.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all btn-press ${
+                className={`flex min-h-11 items-center gap-1.5 px-3 rounded-lg text-sm font-bold transition-all btn-press ${
                   activeRole === r.id
-                    ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-md'
+                    ? 'bg-[#E8590C] text-[#1F1B16] shadow-sm'
                     : 'text-gray-300 hover:text-white hover:bg-white/10'
                 }`}
               >
@@ -213,6 +221,15 @@ const AdminApp = ({ user, onLogout }) => {
 
           {/* Action buttons */}
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setInternalDarkMode(value => !value)}
+              aria-pressed={internalDarkMode}
+              aria-label={internalDarkMode ? 'Tắt chế độ tối' : 'Bật chế độ tối'}
+              className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              {internalDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <button
               onClick={onLogout}
               className="flex items-center gap-1 text-[10px] sm:text-xs font-bold px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-all btn-press"
@@ -233,7 +250,7 @@ const AdminApp = ({ user, onLogout }) => {
               onGoToAdmin={() => setActiveRole('pos')}
             />
           ) : activeRole === 'pos' ? (
-            <POSDashboard user={user} />
+            <POSDashboard user={user} onSwitchCustomer={() => setActiveRole('customer')} />
           ) : (
             <KitchenDisplay />
           )}
@@ -242,16 +259,16 @@ const AdminApp = ({ user, onLogout }) => {
 
       {/* Mobile Bottom Navigation Bar (Đặc biệt cho màn hình điện thoại) */}
       <nav
-        className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200/90 px-3 pt-2 flex items-center justify-around shadow-[0_-8px_30px_rgba(0,0,0,0.15)]"
+        className={activeRole === 'pos' ? 'hidden' : 'mobile-role-nav'}
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
       >
         {adminRoles.map(r => (
           <button
             key={r.id}
             onClick={() => handleRoleChange(r.id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl transition-all btn-press mx-1 ${
+            className={`flex-1 min-h-11 flex items-center justify-center gap-2 px-3 rounded-xl transition-all btn-press mx-1 ${
               activeRole === r.id
-                ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white font-black shadow-lg shadow-orange-500/30'
+                ? 'bg-[#E8590C] text-[#1F1B16] font-bold shadow-sm'
                 : 'text-gray-700 bg-gray-100 hover:bg-gray-200 font-extrabold border border-gray-200'
             }`}
           >

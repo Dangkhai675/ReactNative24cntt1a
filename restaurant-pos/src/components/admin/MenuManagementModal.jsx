@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, Plus, Edit3, Trash2, Search, Lock, Utensils, ToggleLeft, ToggleRight } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { MENU_CATEGORIES, formatPrice } from '../../data/mockData';
+import Modal from '../ui/Modal';
+import Tabs from '../ui/Tabs';
 
 const EMPTY_FORM = {
   name: '',
@@ -99,26 +101,14 @@ const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-dark-900 text-white flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400">
-              <Utensils className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-base sm:text-lg">QUẢN LÝ THỰC ĐƠN (CRUD)</h2>
-              <p className="text-xs text-gray-300">
-                {isManager ? 'Toàn quyền thêm/sửa/xóa món, đổi giá & trạng thái bán' : 'Chế độ Thu ngân: Chỉ bật/tắt hết món (Sửa giá & xóa món cần quyền Quản lý)'}
-              </p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Quản lý thực đơn"
+      description={isManager ? 'Thêm, sửa, xóa món, đổi giá và trạng thái bán.' : 'Thu ngân có thể bật/tắt trạng thái bán; sửa giá và xóa món cần quyền quản lý.'}
+      width="896px"
+      className="animate-scale-up"
+    >
         {/* Toolbar */}
         <div className="p-3.5 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
           <div className="flex items-center gap-2 flex-1 min-w-[200px]">
@@ -132,15 +122,6 @@ const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
                 className="w-full pl-9 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs font-medium outline-none focus:border-orange-500"
               />
             </div>
-            <select
-              value={catFilter}
-              onChange={e => setCatFilter(e.target.value)}
-              className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold"
-            >
-              {MENU_CATEGORIES.map(c => (
-                <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
-              ))}
-            </select>
           </div>
 
           {isManager ? (
@@ -155,6 +136,18 @@ const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
               <Lock className="w-3.5 h-3.5" /> Thu ngân không được sửa giá/xóa món
             </span>
           )}
+        </div>
+
+        <div className="border-b border-gray-200 px-4 py-2">
+          <Tabs
+            label="Danh mục thực đơn"
+            value={catFilter}
+            onChange={setCatFilter}
+            items={[{ value: 'all', label: 'Tất cả' }, ...MENU_CATEGORIES.filter(c => c.id !== 'all').map(c => ({
+              value: c.id,
+              label: `${c.icon} ${c.name}`,
+            }))]}
+          />
         </div>
 
         {/* Form Add / Edit */}
@@ -177,6 +170,7 @@ const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
               />
               <input
                 type="number"
+                inputMode="numeric"
                 required
                 min="0"
                 placeholder="Giá bán (VNĐ) *"
@@ -316,8 +310,7 @@ const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
             );
           })}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

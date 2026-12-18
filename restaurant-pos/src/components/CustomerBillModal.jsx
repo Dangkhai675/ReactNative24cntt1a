@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Receipt, CreditCard, Bell, Users, CheckCircle, Tag } from 'lucide-react';
 import { formatPrice, roundToNearestThousand } from '../data/mockData';
 import { t } from '../data/i18n';
@@ -20,6 +20,20 @@ const CustomerBillModal = ({
   largeText = false,
 }) => {
   const [cashierRequested, setCashierRequested] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -61,11 +75,15 @@ const CustomerBillModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[rgba(31,27,22,0.5)] backdrop-blur-sm animate-fade-in p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92vh] animate-slide-up ${cardBg}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-bill-title"
+        tabIndex={-1}
+        className={`w-full max-w-md rounded-t-[20px] md:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[calc(100dvh-32px)] pb-[env(safe-area-inset-bottom)] animate-slide-up ${cardBg}`}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -75,11 +93,11 @@ const CustomerBillModal = ({
               <Receipt className="w-5 h-5" />
             </div>
             <div>
-              <h3 className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>{t(lang, 'billTitle')}</h3>
+              <h3 id="customer-bill-title" className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>{t(lang, 'billTitle')}</h3>
               <p className="text-[11px] text-emerald-100 font-semibold">{table?.name || 'Bàn 05'} · Phiếu tạm tính trực tuyến</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Đóng" className="w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center">
             <X className="w-4 h-4" />
           </button>
         </div>

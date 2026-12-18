@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { QrCode, Printer, X, Globe, Wifi, Phone, MapPin, Check, Copy, ExternalLink, Sparkles } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
 const TABLE_TOKENS = {
   1: 'tok_b01_secure_a89f',
@@ -58,27 +60,26 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div 
-        className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl animate-scale-up"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header (Ẩn khi in ấn) */}
-        <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-dark-900 to-dark-800 text-white print:hidden">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary-500/20 border border-primary-500/40 flex items-center justify-center text-primary-400">
-              <QrCode className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-lg">BỘ IN MÃ QR ĐỂ BÀN THEO TÊN MIỀN</h2>
-              <p className="text-xs text-gray-300">Tạo standee thẻ bàn chuẩn in ấn A5/A6 có QR code cho khách quét</p>
-            </div>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="In mã QR để bàn"
+      description="Tạo standee A5/A6 có mã QR gọi món cho từng bàn."
+      width="1200px"
+      printable
+      className="animate-scale-up"
+      footer={(
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-[var(--text-muted)]">
+            Khuyên dùng giấy ảnh hoặc bìa cứng khổ A5/A6, đặt vào chân đế mica.
+          </span>
+          <div className="flex gap-2">
+            <Button onClick={handlePrint}><Printer className="w-4 h-4" />In ngay ({tablesToPrint.length} bàn)</Button>
+            <Button variant="secondary" onClick={onClose}>Đóng</Button>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-all">
-            <X className="w-4 h-4 text-white" />
-          </button>
         </div>
-
+      )}
+    >
         {/* Cấu hình Tên miền & Bộ lọc (Ẩn khi in) */}
         <div className="p-4 bg-gray-50 border-b border-gray-200 space-y-2 print:hidden">
           <div className="flex flex-wrap gap-4 items-center justify-between">
@@ -145,7 +146,7 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Khung xem trước Standee (Xem và In ra máy in) */}
-        <div className="flex-1 overflow-y-auto p-6 bg-gray-100 print:bg-white print:p-0 print:m-0">
+        <div className="p-6 bg-gray-100 print:bg-white print:p-0 print:m-0">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:grid-cols-2 print:gap-4">
             {tablesToPrint.map(table => {
               const qrImg = getQrImgUrl(table.id);
@@ -218,28 +219,7 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        {/* Footer actions */}
-        <div className="p-4 border-t border-gray-100 bg-white flex justify-between items-center print:hidden">
-          <span className="text-xs text-gray-500">
-            Khuyên dùng: In ra giấy ảnh hoặc bìa cứng khổ A5/A6 rồi đặt vào chân đế mica tại bàn.
-          </span>
-          <div className="flex gap-2">
-            <button
-              onClick={handlePrint}
-              className="bg-primary-500 hover:bg-primary-600 text-white px-5 py-2 rounded-xl text-xs font-black shadow flex items-center gap-1.5 btn-press"
-            >
-              <Printer className="w-4 h-4" /> In ngay ({tablesToPrint.length} bàn)
-            </button>
-            <button
-              onClick={onClose}
-              className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-xl text-xs font-bold btn-press"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

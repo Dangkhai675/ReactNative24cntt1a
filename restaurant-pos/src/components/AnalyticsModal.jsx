@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getLocalDateKey } from '../data/mockData';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
 const PERIODS = {
   day: { label: 'Hôm nay' },
@@ -135,48 +137,30 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div
-        className="bg-white rounded-3xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-dark-900 to-dark-800 text-white">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-base sm:text-lg">BÁO CÁO NÂNG CAO & XUẤT EXCEL</h2>
-              <p className="text-xs text-gray-300">Theo Ngày / Tuần / Tháng · Doanh thu nhân viên · Biên lợi nhuận món</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Period Switcher */}
-            <div className="flex bg-white/10 p-1 rounded-xl text-xs font-bold">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Báo cáo nâng cao"
+      description="Doanh thu theo thời gian, nhân viên, biên lợi nhuận và cảnh báo kho."
+      width="1100px"
+      className="animate-scale-up"
+      footer={<div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Đóng báo cáo</Button></div>}
+    >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex bg-[var(--bg)] p-1 rounded-xl text-sm font-bold">
               {Object.entries(PERIODS).map(([key, obj]) => (
                 <button
                   key={key}
                   onClick={() => setPeriod(key)}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    period === key ? 'bg-orange-500 text-white shadow' : 'text-gray-300 hover:text-white'
+                  className={`min-h-10 px-3 rounded-lg transition-all ${
+                    period === key ? 'bg-[var(--brand-soft)] text-[#8A3100] border border-[var(--brand)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                   }`}
                 >
                   {obj.label}
                 </button>
               ))}
-            </div>
-            <button
-              onClick={handleExportExcel}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 btn-press"
-            >
-              <Download className="w-3.5 h-3.5" /> Xuất Excel
-            </button>
-            <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20">
-              <X className="w-4 h-4 text-white" />
-            </button>
           </div>
+          <Button size="sm" onClick={handleExportExcel}><Download className="w-4 h-4" />Xuất Excel</Button>
         </div>
 
         {/* 3 Thẻ thống kê tổng quan */}
@@ -255,26 +239,30 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
               </p>
               {hourlyRevenue.length === 0 ? (
                 <p className="text-center text-gray-400 py-8">Chưa có hóa đơn đã thanh toán trong kỳ.</p>
-              ) : hourlyRevenue.map((bucket, i) => {
-                const val = bucket.revenue;
-                const percent = Math.round((val / maxHourlyRevenue) * 100);
-                return (
-                  <div key={i} className="flex items-center gap-3">
-                    <span className="w-12 text-xs font-mono font-bold text-gray-600">{bucket.label}</span>
-                    <div className="flex-1 bg-gray-100 rounded-full h-5 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 flex items-center justify-end pr-2 text-[10px] font-bold text-white ${
-                          percent >= 75 ? 'bg-gradient-to-r from-red-500 to-orange-500' : 'bg-gradient-to-r from-orange-400 to-amber-500'
-                        }`}
-                        style={{ width: `${percent}%` }}
-                      >
-                        {percent > 22 && (percent >= 75 ? `🔥 Cao điểm ${percent}%` : `${percent}%`)}
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 items-end">
+                  {hourlyRevenue.map((bucket, i) => {
+                    const percent = Math.round((bucket.revenue / maxHourlyRevenue) * 100);
+                    const isPeak = peakBucket?.key === bucket.key;
+                    return (
+                      <div key={i} className="group min-w-0 flex flex-col items-center gap-2" title={`${bucket.label}: ${formatPrice(bucket.revenue)}`}>
+                        <span className="w-full text-center text-xs font-bold text-[var(--text)] tabular-nums truncate">{formatPrice(bucket.revenue)}</span>
+                        <div className="flex h-40 w-full items-end rounded-lg bg-[var(--bg)] p-1">
+                          <div
+                            className="w-full rounded-md transition-all duration-300 group-hover:brightness-90"
+                            style={{
+                              height: `${Math.max(percent, 4)}%`,
+                              backgroundColor: isPeak ? '#B74608' : 'var(--brand)',
+                            }}
+                            aria-label={`${bucket.label}: ${formatPrice(bucket.revenue)}`}
+                          />
+                        </div>
+                        <span className="text-xs text-[var(--text-muted)]">{bucket.label}</span>
                       </div>
-                    </div>
-                    <span className="w-28 text-right text-xs font-bold text-dark-900">{formatPrice(val)}</span>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              )}
               {topSellers.length > 0 && (
                 <div className="pt-4 mt-4 border-t border-gray-200">
                   <p className="text-xs font-black text-gray-700 mb-2">Món bán chạy trong kỳ</p>
@@ -355,14 +343,7 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
           )}
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-gray-100 bg-white flex justify-end">
-          <button onClick={onClose} className="bg-dark-900 hover:bg-black text-white px-5 py-2 rounded-xl text-xs font-bold btn-press">
-            Đóng báo cáo
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

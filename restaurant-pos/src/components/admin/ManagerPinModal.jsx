@@ -42,6 +42,7 @@ const ManagerPinModal = ({ isOpen, title = 'Yêu cầu mã PIN Quản lý', subt
             <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
             <input
               type="password"
+              inputMode="numeric"
               autoFocus
               value={pin}
               onChange={e => { setPin(e.target.value); setErr(''); }}

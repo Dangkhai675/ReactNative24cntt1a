@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Crown, Gift, Phone, Star, CheckCircle, UserPlus, History } from 'lucide-react';
 import { formatPrice } from '../data/mockData';
 
@@ -24,6 +24,20 @@ const CustomerMemberModal = ({
   const [phoneInput, setPhoneInput] = useState(activeMember?.phone || '');
   const [newName, setNewName] = useState('');
   const [showRegister, setShowRegister] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -51,11 +65,15 @@ const CustomerMemberModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[rgba(31,27,22,0.5)] backdrop-blur-sm animate-fade-in p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92vh] animate-slide-up ${cardBg}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-member-title"
+        tabIndex={-1}
+        className={`w-full max-w-md rounded-t-[20px] md:rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[calc(100dvh-32px)] pb-[env(safe-area-inset-bottom)] animate-slide-up ${cardBg}`}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -65,11 +83,11 @@ const CustomerMemberModal = ({
               <Crown className="w-5 h-5 text-yellow-300" />
             </div>
             <div>
-              <h3 className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>Thành Viên & Kho Voucher</h3>
+              <h3 id="customer-member-title" className={`font-black ${largeText ? 'text-lg' : 'text-base'}`}>Thành Viên & Kho Voucher</h3>
               <p className="text-[11px] text-purple-100 font-semibold">Điểm tích lũy, lịch sử & quà vòng quay may mắn</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Đóng" className="w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -83,6 +101,7 @@ const CustomerMemberModal = ({
                 <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={phoneInput}
                   onChange={e => setPhoneInput(e.target.value)}
                   placeholder="VD: 0987654321 hoặc SĐT mới..."

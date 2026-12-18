@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ChefHat, CheckCircle, Clock, Bell, Flame, AlertTriangle, Utensils,
   RefreshCw, Printer, Wine, Coffee, Filter, X, Check, ToggleLeft, ToggleRight,
-  Sparkles, ShieldAlert, FileText, ArrowRight, Volume2, VolumeX, RotateCcw
+  Sparkles, ShieldAlert, FileText, ArrowRight, Volume2, VolumeX, RotateCcw,
+  Maximize, Minimize, Monitor
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 
@@ -33,7 +34,7 @@ const TimerDisplay = ({ createdAt }) => {
   const { display, urgency, minutes } = useTimer(createdAt);
   const configs = {
     normal: {
-      color: 'text-emerald-400 bg-emerald-950/60 border-emerald-500/40',
+      color: 'text-emerald-200 bg-emerald-950/60 border-emerald-500/40',
       badge: 'Đúng giờ',
       icon: <Clock className="w-3.5 h-3.5" />,
     },
@@ -43,7 +44,7 @@ const TimerDisplay = ({ createdAt }) => {
       icon: <AlertTriangle className="w-3.5 h-3.5" />,
     },
     critical: {
-      color: 'text-red-400 bg-red-950/90 border-red-500/80 animate-pulse',
+      color: 'text-red-200 bg-red-950/90 border-red-500/80',
       badge: '🚨 TRỄ QUY ĐỊNH (>15p)',
       icon: <Flame className="w-4 h-4 text-red-400" />,
     },
@@ -53,11 +54,11 @@ const TimerDisplay = ({ createdAt }) => {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-black font-mono border ${cfg.color}`}>
+      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-base sm:text-lg font-black font-mono border tabular-nums ${cfg.color}`}>
         {cfg.icon}
         <span>{display}</span>
       </div>
-      <span className={`text-[9px] font-black uppercase tracking-wider ${urgency === 'critical' ? 'text-red-400 font-bold' : 'text-gray-400'}`}>
+      <span className={`text-xs font-black uppercase tracking-wider ${urgency === 'critical' ? 'text-red-300 font-bold' : 'text-gray-300'}`}>
         {cfg.badge}
       </span>
     </div>
@@ -71,7 +72,7 @@ const KOTPrintModal = ({ order, isOpen, onClose }) => {
   return (
     <div className="thermal-print-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in" onClick={onClose}>
       <div
-        className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl text-gray-900 font-mono text-xs animate-scale-up"
+        className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl text-gray-900 font-mono text-xs animate-scale-up max-h-[calc(100dvh-32px)] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         <div className="text-center border-b-2 border-dashed border-gray-400 pb-3 mb-3">
@@ -140,22 +141,22 @@ const OutOfStockModal = ({ isOpen, onClose, menuItems, onToggleSoldOut }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" onClick={onClose}>
       <div
-        className="bg-gray-900 border border-white/10 rounded-3xl p-6 max-w-lg w-full shadow-2xl text-white animate-scale-up"
+        className="bg-white border border-[var(--border)] rounded-2xl p-5 max-w-lg w-full shadow-2xl text-[var(--text)] animate-scale-up max-h-[calc(100dvh-32px)] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-4">
+        <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400">
+            <div className="w-10 h-10 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center text-red-700">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-black text-base">BÁO HẾT MÓN TỨC THÌ (86 / SOLD-OUT)</h3>
-              <p className="text-xs text-gray-400">Gạt công tắc để khóa món trên điện thoại khách hàng ngay lập tức</p>
+              <h3 className="font-bold text-base">Báo hết món tức thì</h3>
+              <p className="text-sm text-[var(--text-muted)]">Tắt món để khách không thể đặt từ điện thoại.</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white">
+          <button onClick={onClose} className="w-11 h-11 rounded-xl bg-gray-100 flex items-center justify-center text-gray-700 hover:bg-gray-200" aria-label="Đóng">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -169,17 +170,17 @@ const OutOfStockModal = ({ isOpen, onClose, menuItems, onToggleSoldOut }) => {
                 key={item.id}
                 className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
                   isSoldOut
-                    ? 'bg-red-950/30 border-red-500/40'
-                    : 'bg-white/5 border-white/10 hover:border-white/20'
+                    ? 'bg-red-50 border-red-200'
+                    : 'bg-white border-[var(--border)] hover:border-gray-400'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <img src={item.image} alt={item.name} className="w-12 h-12 rounded-xl object-cover" />
                   <div>
-                    <h5 className="font-bold text-xs text-white">{item.name}</h5>
+                    <h5 className="font-bold text-sm text-[var(--text)]">{item.name}</h5>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[10px] text-gray-400 uppercase">{item.category}</span>
-                      <span className="text-[10px] text-orange-400 font-bold">{item.price?.toLocaleString()}đ</span>
+                      <span className="text-xs text-[var(--text-muted)] uppercase">{item.category}</span>
+                      <span className="text-sm text-[var(--brand)] font-bold">{item.price?.toLocaleString()}đ</span>
                     </div>
                   </div>
                 </div>
@@ -189,8 +190,8 @@ const OutOfStockModal = ({ isOpen, onClose, menuItems, onToggleSoldOut }) => {
                   onClick={() => onToggleSoldOut(item.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all btn-press flex items-center gap-1.5 ${
                     isSoldOut
-                      ? 'bg-red-600 text-white shadow-lg shadow-red-600/30'
-                      : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30'
+                      ? 'bg-red-700 text-white'
+                      : 'bg-green-50 text-green-800 border border-green-200 hover:bg-green-100'
                   }`}
                 >
                   {isSoldOut ? (
@@ -208,10 +209,10 @@ const OutOfStockModal = ({ isOpen, onClose, menuItems, onToggleSoldOut }) => {
           })}
         </div>
 
-        <div className="mt-4 pt-3 border-t border-white/10 text-right">
+        <div className="mt-4 pt-3 border-t border-[var(--border)] text-right">
           <button
             onClick={onClose}
-            className="bg-white/10 hover:bg-white/20 text-white px-5 py-2.5 rounded-xl font-bold text-xs btn-press"
+            className="min-h-11 bg-gray-100 hover:bg-gray-200 text-[var(--text)] px-5 py-2.5 rounded-xl font-bold text-sm btn-press"
           >
             Đã xong
           </button>
@@ -257,25 +258,19 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
 
   return (
     <div
-      className={`rounded-3xl p-5 flex flex-col justify-between transition-all border-2 ${
-        urgency === 'critical'
-          ? 'bg-gradient-to-b from-red-950/60 to-gray-900 border-red-500 shadow-xl shadow-red-500/10'
-          : order.status === 'ready'
-          ? 'bg-gradient-to-b from-emerald-950/40 to-gray-900 border-emerald-500/60'
-          : 'bg-gray-900/90 border-white/10 hover:border-white/20'
-      }`}
+      className={`kds-ticket kds-ticket--${urgency} rounded-2xl p-5 flex flex-col justify-between transition-all border border-white/10`}
     >
       {/* Header phiếu */}
       <div>
         <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3 mb-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl font-black text-white tracking-tight">{order.tableName}</span>
+              <span className="text-2xl font-black text-white tracking-tight">{order.tableName}</span>
               <span className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase border ${badge.bg}`}>
                 {badge.label}
               </span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-0.5">
+            <p className="text-xs text-gray-300 mt-1">
               Phiếu #{order.id} · Khách: {order.customerName || 'Khách tại bàn'}
             </p>
           </div>
@@ -284,7 +279,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
             <TimerDisplay createdAt={order.createdAt} />
             <button
               onClick={() => onPrintKOT(order)}
-              className="text-[10px] text-gray-400 hover:text-white bg-white/5 hover:bg-white/15 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all"
+              className="min-h-11 px-3 text-xs text-gray-200 hover:text-white bg-white/5 hover:bg-white/15 rounded-lg flex items-center gap-1 transition-all"
               title="In phiếu KOT máy nhiệt"
             >
               <Printer className="w-3 h-3 text-orange-400" /> KOT
@@ -305,34 +300,34 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
                 className={`rounded-2xl p-2.5 border transition-all cursor-pointer ${
                   isDone
                     ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-                    : 'bg-white/5 border-white/5 hover:border-white/20'
+                    : 'bg-[#302B25] border-white/10 hover:border-white/25'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className={`font-black text-sm ${isDone ? 'line-through text-gray-500' : 'text-white'}`}>
+                      <span className={`font-black text-lg ${isDone ? 'line-through text-gray-400' : 'text-white'}`}>
                         {item.quantity}× {item.name}
                       </span>
                       <span className={`text-[9px] px-1.5 py-0.2 rounded font-black uppercase ${
-                        isDrink ? 'bg-purple-900/60 text-purple-300' : 'bg-amber-900/60 text-amber-300'
+                        isDrink                         ? 'bg-purple-900 text-purple-100' : 'bg-amber-900 text-amber-100'
                       }`}>
                         {isDrink ? '🍹 Bar' : '🍳 Bếp'}
                       </span>
                     </div>
 
-                    {item.size && <span className="text-[10px] text-gray-400 block mt-0.5">📏 {item.size}</span>}
+                    {item.size && <span className="text-sm text-gray-300 block mt-1">📏 {item.size}</span>}
                     {item.toppings?.length > 0 && (
-                      <span className="text-[10px] text-gray-400 block">
+                      <span className="text-sm text-gray-300 block">
                         ✨ {item.toppings.map(t => (typeof t === 'string' ? t : t.name)).join(', ')}
                       </span>
                     )}
 
                     {/* Ghi chú in đậm màu đỏ */}
                     {item.note && (
-                      <div className="mt-1 flex items-start gap-1 bg-red-950/60 border border-red-500/50 rounded-lg px-2 py-1">
-                        <AlertTriangle className="w-3 h-3 text-red-400 flex-shrink-0 mt-0.5" />
-                        <span className="text-red-300 text-[11px] font-black">{item.note}</span>
+                      <div className="mt-2 flex items-start gap-2 bg-amber-100 border border-amber-300 rounded-lg px-3 py-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-900 flex-shrink-0 mt-0.5" />
+                        <span className="text-amber-950 text-sm font-bold">{item.note}</span>
                       </div>
                     )}
                   </div>
@@ -345,12 +340,12 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
                         setReturnItem(item);
                         setReturnReason('');
                       }}
-                      className="w-7 h-7 rounded-lg bg-red-500/10 text-red-300 hover:bg-red-500/20 flex items-center justify-center"
+                      className="w-11 h-11 rounded-lg bg-red-950 text-red-100 hover:bg-red-900 flex items-center justify-center"
                       title="Ghi nhận hủy / trả món"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
-                    <div className={`w-5 h-5 rounded-lg border flex items-center justify-center ${
+                    <div className={`w-6 h-6 rounded-lg border flex items-center justify-center ${
                       isDone ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-600'
                     }`}>
                       {isDone && <Check className="w-3.5 h-3.5" />}
@@ -371,22 +366,22 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
                 setReturnReason('');
               }
             }}
-            className="mb-3 p-3 rounded-xl bg-red-950/40 border border-red-500/40 space-y-2"
+            className="mb-3 p-3 rounded-xl bg-red-950 border border-red-400 space-y-2"
           >
-            <p className="text-xs font-bold text-red-200">Lý do trả / hủy: {returnItem.name}</p>
+            <p className="text-sm font-bold text-red-100">Lý do trả / hủy: {returnItem.name}</p>
             <input
               required
               maxLength={240}
               value={returnReason}
               onChange={event => setReturnReason(event.target.value)}
               placeholder="Nhập lý do (bắt buộc)"
-              className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/10 text-xs text-white placeholder:text-gray-400 outline-none focus:border-red-400"
+              className="w-full px-3 py-3 rounded-lg bg-white/10 border border-white/20 text-sm text-white placeholder:text-gray-300 outline-none focus:border-red-400"
             />
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 py-2 rounded-lg bg-red-600 text-white text-xs font-black">
+              <button type="submit" className="flex-1 min-h-11 py-2 rounded-lg bg-red-700 text-white text-sm font-black">
                 Ghi nhận & báo thu ngân
               </button>
-              <button type="button" onClick={() => setReturnItem(null)} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold">
+              <button type="button" onClick={() => setReturnItem(null)} className="min-h-11 px-3 py-2 rounded-lg bg-white/10 text-sm font-bold">
                 Đóng
               </button>
             </div>
@@ -399,7 +394,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
         {order.status === 'pending' && (
           <button
             onClick={() => onStartCooking(order.id)}
-            className="flex-1 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white py-3 rounded-2xl font-black text-xs transition-all btn-press shadow-lg shadow-orange-500/25 flex items-center justify-center gap-1.5"
+            className="flex-1 min-h-14 bg-[var(--brand)] hover:bg-[#D84F08] text-[var(--text)] py-3 rounded-xl font-bold text-sm transition-all btn-press flex items-center justify-center gap-1.5"
           >
             <Flame className="w-4 h-4" /> Bắt đầu nấu
           </button>
@@ -408,7 +403,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
         {order.status === 'cooking' && (
           <button
             onClick={() => onComplete(order.id)}
-            className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white py-3 rounded-2xl font-black text-xs transition-all btn-press shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-1.5"
+            className="flex-1 min-h-14 bg-[var(--brand)] hover:bg-[#D84F08] text-[var(--text)] py-3 rounded-xl font-bold text-sm transition-all btn-press flex items-center justify-center gap-1.5"
           >
             <CheckCircle className="w-4 h-4" /> Sẵn sàng · Báo phục vụ
           </button>
@@ -417,7 +412,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
         {order.status === 'ready' && (
           <button
             onClick={() => onMarkServed(order.id)}
-            className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white py-3 rounded-2xl font-black text-xs transition-all btn-press shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5"
+            className="flex-1 min-h-14 bg-[var(--brand)] hover:bg-[#D84F08] text-[var(--text)] py-3 rounded-xl font-bold text-sm transition-all btn-press flex items-center justify-center gap-1.5"
           >
             <Utensils className="w-4 h-4" /> Đã bưng lên bàn ✓
           </button>
@@ -456,6 +451,54 @@ const KitchenDisplay = () => {
   // 3. Modal quản lý Out of Stock & Modal In phiếu KOT
   const [showOutOfStockModal, setShowOutOfStockModal] = useState(false);
   const [printingOrder, setPrintingOrder] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+  const wakeLockRef = useRef(null);
+
+  useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
+
+  useEffect(() => () => {
+    wakeLockRef.current?.release?.();
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      addToast('Không thể bật chế độ toàn màn hình trên thiết bị này.', 'error');
+    }
+  };
+
+  const toggleWakeLock = async () => {
+    if (wakeLockRef.current) {
+      await wakeLockRef.current.release();
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+      return;
+    }
+    if (!navigator.wakeLock?.request) {
+      addToast('Trình duyệt không hỗ trợ giữ màn hình sáng. Hãy tắt tự động khóa màn hình trên thiết bị.', 'info');
+      return;
+    }
+    try {
+      wakeLockRef.current = await navigator.wakeLock.request('screen');
+      wakeLockRef.current.addEventListener('release', () => {
+        wakeLockRef.current = null;
+        setWakeLockActive(false);
+      });
+      setWakeLockActive(true);
+    } catch {
+      addToast('Không thể giữ màn hình sáng. Kiểm tra quyền của trình duyệt.', 'error');
+    }
+  };
 
   const playStationAlert = useCallback((station) => {
     const context = audioContextRef.current;
@@ -580,7 +623,7 @@ const KitchenDisplay = () => {
   const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="min-h-screen pb-36 sm:pb-16 text-white" style={{ background: 'linear-gradient(135deg, #131317 0%, #1E1E24 100%)' }}>
+    <div className="min-h-screen pb-36 sm:pb-16 text-white" style={{ background: '#1A1714' }}>
       {/* ================= 1. KDS TOP BAR ================= */}
       <div className="border-b border-white/10 px-3 sm:px-6 py-3 sm:py-4 bg-black/30 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -630,9 +673,16 @@ const KitchenDisplay = () => {
             {/* Nút báo hết món (86 / Out of Stock) */}
             <button
               onClick={() => setShowOutOfStockModal(true)}
-              className="bg-red-600 hover:bg-red-700 text-white text-[11px] sm:text-xs font-black px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl shadow-lg shadow-red-600/30 btn-press flex items-center gap-1.5"
+              className="min-h-11 bg-red-600 hover:bg-red-700 text-white text-[11px] sm:text-xs font-black px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl shadow-lg shadow-red-600/30 btn-press flex items-center gap-1.5"
             >
               <ShieldAlert className="w-3.5 h-3.5" /> BÁO HẾT (86)
+            </button>
+
+            <button type="button" onClick={toggleFullscreen} className="min-h-11 min-w-11 rounded-xl border border-white/10 bg-white/5 text-gray-200 flex items-center justify-center" aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}>
+              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={toggleWakeLock} className={`min-h-11 min-w-11 rounded-xl border flex items-center justify-center ${wakeLockActive ? 'border-emerald-500 bg-emerald-900/50 text-emerald-200' : 'border-white/10 bg-white/5 text-gray-200'}`} aria-label={wakeLockActive ? 'Tắt giữ màn hình sáng' : 'Giữ màn hình sáng'}>
+              <Monitor className="h-4 w-4" />
             </button>
 
             {/* Đồng hồ trạm */}
@@ -781,19 +831,40 @@ const KitchenDisplay = () => {
             <p className="text-gray-500 text-xs mt-1">Đơn đặt từ điện thoại khách hàng hoặc thu ngân sẽ tự động đẩy vào đây</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {filteredOrders.map(order => (
-              <KDSCard
-                key={order.id}
-                order={order}
-                activeStation={stationFilter}
-                onStartCooking={startCooking}
-                onComplete={completeOrder}
-                onMarkServed={markServed}
-                onReturnItem={returnKitchenItem}
-                onPrintKOT={(ord) => setPrintingOrder(ord)}
-              />
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              { id: 'pending', label: 'Chờ' },
+              { id: 'cooking', label: 'Đang nấu' },
+              { id: 'ready', label: 'Xong' },
+            ].map(column => {
+              const columnOrders = filteredOrders.filter(order => order.status === column.id);
+              return (
+                <section key={column.id} className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.025] p-3">
+                  <h2 className="mb-3 flex items-center justify-between text-base font-black text-white">
+                    <span>{column.label}</span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-1 text-sm tabular-nums">{columnOrders.length}</span>
+                  </h2>
+                  {columnOrders.length ? (
+                    <div className="space-y-4">
+                      {columnOrders.map(order => (
+                        <KDSCard
+                          key={order.id}
+                          order={order}
+                          activeStation={stationFilter}
+                          onStartCooking={startCooking}
+                          onComplete={completeOrder}
+                          onMarkServed={markServed}
+                          onReturnItem={returnKitchenItem}
+                          onPrintKOT={ord => setPrintingOrder(ord)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="py-8 text-center text-sm text-gray-400">Không có phiếu</p>
+                  )}
+                </section>
+              );
+            })}
           </div>
         )}
       </div>

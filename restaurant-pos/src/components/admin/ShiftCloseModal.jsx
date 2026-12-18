@@ -2,10 +2,14 @@ import React, { useState } from 'react';
 import { X, Briefcase, Printer, CheckCircle, AlertCircle } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
+import Modal from '../ui/Modal';
+
+const parseCashInput = value => Number(String(value).replace(/\D/g, '')) || 0;
+const formatCashInput = value => String(value).replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
   const { shiftState, shiftHistory, invoices, openShift, closeShift } = useRestaurant();
-  const [openingInput, setOpeningInput] = useState(String(shiftState?.openingCash || 2000000));
+  const [openingInput, setOpeningInput] = useState(() => formatCashInput(shiftState?.openingCash || 2000000));
   const [countedCash, setCountedCash] = useState('');
   const [note, setNote] = useState('');
   const [closedRecord, setClosedRecord] = useState(null);
@@ -20,7 +24,7 @@ const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
   const transferSales = paidInvoices.filter(i => i.paymentMethod === 'transfer').reduce((s, i) => s + i.total, 0);
   const cardSales = paidInvoices.filter(i => i.paymentMethod === 'card').reduce((s, i) => s + i.total, 0);
   const expectedCash = (shiftState?.openingCash || 0) + cashSales;
-  const countedNum = Number(countedCash) || 0;
+  const countedNum = parseCashInput(countedCash);
   const diff = countedCash !== '' ? countedNum - expectedCash : 0;
 
   const handleCloseShift = (e) => {
@@ -30,40 +34,29 @@ const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-dark-900 text-white flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-              <Briefcase className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-base sm:text-lg">KẾT CA THU NGÂN & ĐỐI SOÁT QUỸ</h2>
-              <p className="text-xs text-gray-300">
-                Ca hiện tại: <b>{shiftState.shiftId}</b> · Nhân viên: <b>{shiftState.cashierName}</b>
-              </p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Kết ca thu ngân & đối soát quỹ"
+      description={`Ca ${shiftState.shiftId} · Nhân viên: ${shiftState.cashierName}`}
+      width="760px"
+      className="animate-scale-up"
+    >
+        <div className="space-y-4">
           {shiftState.status === 'closed' && !closedRecord ? (
             <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 space-y-3 text-center">
               <p className="font-black text-sm">Ca làm việc trước đã chốt. Mở ca thu ngân mới:</p>
               <div className="max-w-xs mx-auto space-y-2">
                 <label className="text-xs font-bold text-gray-600 block">Tiền mặt đầu ca (Quỹ lẻ):</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={openingInput}
-                  onChange={e => setOpeningInput(e.target.value)}
+                  onChange={e => setOpeningInput(formatCashInput(e.target.value))}
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm font-black text-center"
                 />
                 <button
-                  onClick={() => openShift(openingInput, currentStaff?.name)}
+                  onClick={() => openShift(parseCashInput(openingInput), currentStaff?.name)}
                   className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-black text-xs btn-press"
                 >
                   Mở ca làm việc mới
@@ -106,14 +99,15 @@ const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={openingInput}
-                    onChange={e => setOpeningInput(e.target.value)}
+                    onChange={e => setOpeningInput(formatCashInput(e.target.value))}
                     className="w-32 px-2.5 py-1.5 bg-white border border-gray-300 rounded-xl text-xs font-bold"
                   />
                   <button
                     type="button"
-                    onClick={() => openShift(openingInput, currentStaff?.name)}
+                    onClick={() => openShift(parseCashInput(openingInput), currentStaff?.name)}
                     className="px-3 py-1.5 rounded-xl bg-white border border-gray-300 text-xs font-bold hover:bg-gray-100"
                   >
                     Cập nhật đầu ca
@@ -148,21 +142,24 @@ const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
               <div className="space-y-2.5">
                 <label className="text-xs font-black block">Nhập số tiền mặt thực đếm cuối ca (VNĐ) *</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   required
                   value={countedCash}
-                  onChange={e => setCountedCash(e.target.value)}
-                  placeholder={`VD: ${expectedCash}`}
+                  onChange={e => setCountedCash(formatCashInput(e.target.value))}
+                  placeholder={`VD: ${formatCashInput(expectedCash)}`}
                   className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-black outline-none focus:border-emerald-500"
                 />
                 {countedCash !== '' && (
-                  <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                  <div className={`p-4 rounded-xl font-bold flex items-center justify-between gap-3 ${
                     diff === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
                   }`}>
-                    <AlertCircle className="w-4 h-4" />
-                    <span>
+                    <span className="flex items-center gap-2 text-sm"><AlertCircle className="w-5 h-5" />
                       Chênh lệch két: {diff === 0 ? 'Khớp 100% (0đ)' : diff > 0 ? `Dư +${formatPrice(diff)}` : `Thiếu ${formatPrice(diff)}`}
                     </span>
+                    <strong className="text-xl tabular-nums">
+                      {diff === 0 ? '0đ' : diff > 0 ? `+${formatPrice(diff)}` : formatPrice(diff)}
+                    </strong>
                   </div>
                 )}
                 <input
@@ -192,8 +189,7 @@ const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

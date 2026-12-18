@@ -7,6 +7,7 @@ import {
 import { useRestaurant } from '../context/RestaurantContext';
 import { MENU_ITEMS, formatPrice } from '../data/mockData';
 import VietQRPaymentModal from '../components/VietQRPaymentModal';
+import Modal from '../components/ui/Modal';
 
 // Danh sách các khu vực
 const BOOKING_AREAS = [
@@ -43,7 +44,10 @@ const BookingView = () => {
   const [currentStep, setCurrentStep] = useState(1);
 
   // Form State
-  const [bookingDate, setBookingDate] = useState('2026-10-22');
+  const [bookingDate, setBookingDate] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  });
   const [bookingTime, setBookingTime] = useState('19:00');
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
@@ -65,11 +69,25 @@ const BookingView = () => {
   const [bookingPass, setBookingPass] = useState(null);
 
   const totalGuests = adults + children;
+  const dateStripStart = new Date();
+  dateStripStart.setHours(12, 0, 0, 0);
+  const dateChoices = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(dateStripStart);
+    date.setDate(date.getDate() + index);
+    return {
+      value: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+      weekday: date.toLocaleDateString('vi-VN', { weekday: 'short' }),
+      label: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
+    };
+  });
 
   // Tính tiền cọc: Nhóm đông > 4 người hoặc Phòng VIP -> Cọc 200.000đ - 500.000đ
   const isVipOrGroup = totalGuests >= 5 || selectedArea === 'vip';
   const preOrderTotal = preOrderItems.reduce((s, i) => s + i.price * i.quantity, 0);
   const requiredDeposit = isVipOrGroup ? (selectedArea === 'vip' ? 500000 : 200000) : (preOrderTotal > 0 ? Math.round(preOrderTotal * 0.3) : 0);
+  const bookingQrUrl = bookingPass
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(bookingPass.code)}`
+    : '';
 
   // Toggle pre-order item
   const togglePreOrderItem = (item) => {
@@ -131,7 +149,7 @@ const BookingView = () => {
     <div className="max-w-4xl mx-auto px-4 py-6" style={{ fontFamily: 'Be Vietnam Pro, sans-serif' }}>
       {/* Header */}
       <div className="text-center max-w-xl mx-auto mb-8">
-        <div className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-50 to-red-50 border border-orange-200 text-orange-600 text-xs px-3.5 py-1.5 rounded-full font-black uppercase tracking-wider mb-2">
+        <div className="inline-flex items-center gap-2 bg-[var(--brand-soft)] border border-orange-200 text-[#8A3100] text-sm px-3.5 py-2 rounded-full font-bold uppercase tracking-wider mb-2">
           <span>📅</span> HỆ THỐNG ĐẶT BÀN TRỰC TUYẾN
         </div>
         <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
@@ -142,29 +160,14 @@ const BookingView = () => {
         </p>
 
         {/* Wizard Progress Steps */}
-        <div className="flex items-center justify-center gap-2 sm:gap-4 mt-6">
-          {[
-            { step: 1, title: 'Thời gian & Khách' },
-            { step: 2, title: 'Khu vực & Bàn' },
-            { step: 3, title: 'Gọi món trước' },
-            { step: 4, title: 'Xác nhận & Cọc' },
-          ].map(s => (
-            <button
-              key={s.step}
-              type="button"
-              onClick={() => setCurrentStep(s.step)}
-              className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition-all ${
-                currentStep === s.step
-                  ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                  : currentStep > s.step
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-gray-100 text-gray-400'
-              }`}
-            >
-              <span>{s.step}.</span>
-              <span className="hidden sm:inline">{s.title}</span>
-            </button>
-          ))}
+        <div className="mx-auto mt-5 max-w-sm text-left" aria-label={`Bước ${currentStep} trên 4`}>
+          <div className="mb-2 flex items-center justify-between text-sm font-bold text-[var(--text-muted)]">
+            <span>Bước {currentStep}/4</span>
+            <span>{Math.round(currentStep * 25)}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+            <div className="h-full rounded-full bg-[var(--brand)] transition-all" style={{ width: `${currentStep * 25}%` }} />
+          </div>
         </div>
       </div>
 
@@ -180,12 +183,24 @@ const BookingView = () => {
             <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
               Ngày dùng bữa
             </label>
-            <input
-              type="date"
-              value={bookingDate}
-              onChange={e => setBookingDate(e.target.value)}
-              className="w-full border-2 border-gray-200 rounded-2xl px-4 py-3 text-sm font-bold text-gray-800 focus:border-orange-500 outline-none"
-            />
+            <div className="mobile-horizontal-scroll flex gap-2 overflow-x-auto pb-2">
+              {dateChoices.map(date => (
+                <button
+                  key={date.value}
+                  type="button"
+                  onClick={() => setBookingDate(date.value)}
+                  aria-pressed={bookingDate === date.value}
+                  className={`min-w-[72px] min-h-16 snap-start rounded-xl border px-3 py-2 text-center ${
+                    bookingDate === date.value
+                      ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[#8A3100]'
+                      : 'border-[var(--border)] bg-white text-[var(--text)]'
+                  }`}
+                >
+                  <span className="block text-xs font-semibold capitalize">{date.weekday}</span>
+                  <span className="mt-1 block text-sm font-bold">{date.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Time-slots */}
@@ -193,7 +208,7 @@ const BookingView = () => {
             <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
               Khung giờ trưa
             </label>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {TIME_SLOTS_LUNCH.map(slot => (
                 <button
                   key={slot}
@@ -213,7 +228,7 @@ const BookingView = () => {
             <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2 mt-4">
               Khung giờ tối (Giờ cao điểm)
             </label>
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {TIME_SLOTS_DINNER.map(slot => (
                 <button
                   key={slot}
@@ -247,7 +262,7 @@ const BookingView = () => {
                   <button
                     type="button"
                     onClick={() => setAdults(Math.max(1, adults - 1))}
-                    className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center font-black btn-press"
+                    className="w-11 h-11 rounded-lg bg-white border border-gray-200 flex items-center justify-center font-black btn-press"
                   >
                     -
                   </button>
@@ -255,7 +270,7 @@ const BookingView = () => {
                   <button
                     type="button"
                     onClick={() => setAdults(adults + 1)}
-                    className="w-8 h-8 rounded-lg bg-orange-500 text-white flex items-center justify-center font-black btn-press"
+                    className="w-11 h-11 rounded-lg bg-[var(--brand)] text-[#1F1B16] flex items-center justify-center font-black btn-press"
                   >
                     +
                   </button>
@@ -272,7 +287,7 @@ const BookingView = () => {
                   <button
                     type="button"
                     onClick={() => setChildren(Math.max(0, children - 1))}
-                    className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center font-black btn-press"
+                    className="w-11 h-11 rounded-lg bg-white border border-gray-200 flex items-center justify-center font-black btn-press"
                   >
                     -
                   </button>
@@ -280,7 +295,7 @@ const BookingView = () => {
                   <button
                     type="button"
                     onClick={() => setChildren(children + 1)}
-                    className="w-8 h-8 rounded-lg bg-orange-500 text-white flex items-center justify-center font-black btn-press"
+                    className="w-11 h-11 rounded-lg bg-[var(--brand)] text-[#1F1B16] flex items-center justify-center font-black btn-press"
                   >
                     +
                   </button>
@@ -289,13 +304,15 @@ const BookingView = () => {
             </div>
           </div>
 
+          <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 bg-white/95 p-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur">
           <button
             type="button"
             onClick={() => setCurrentStep(2)}
-            className="w-full bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-extrabold py-4 rounded-2xl shadow-lg shadow-orange-500/25 btn-press flex items-center justify-center gap-2 text-sm"
+            className="w-full min-h-12 bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] font-bold py-3 rounded-xl shadow-sm btn-press flex items-center justify-center gap-2 text-sm"
           >
             Tiếp tục chọn khu vực & bàn <ArrowRight className="w-4 h-4" />
           </button>
+          </div>
         </div>
       )}
 
@@ -317,7 +334,11 @@ const BookingView = () => {
               <button
                 key={area.id}
                 type="button"
-                onClick={() => setSelectedArea(area.id)}
+                onClick={() => {
+                  setSelectedArea(area.id);
+                  const firstAreaTable = TABLES_MAP.find(table => table.area === area.id);
+                  if (firstAreaTable) setSelectedTableId(firstAreaTable.id);
+                }}
                 className={`p-3.5 rounded-2xl border-2 text-left transition-all btn-press flex flex-col justify-between ${
                   selectedArea === area.id
                     ? 'border-orange-500 bg-orange-50/70 shadow-md shadow-orange-500/10'
@@ -335,14 +356,14 @@ const BookingView = () => {
             ))}
           </div>
 
-          {/* Sơ đồ bàn trực quan */}
+          {/* Danh sách bàn theo khu vực */}
           <div className="bg-gray-50 p-5 rounded-3xl border border-gray-100">
             <h3 className="text-xs font-black text-gray-700 uppercase tracking-wider mb-3 flex items-center justify-between">
-              <span>Sơ đồ bàn thuộc khu vực "{BOOKING_AREAS.find(a => a.id === selectedArea)?.name}"</span>
-              <span className="text-emerald-600 font-bold text-[10px]">● Click để chọn bàn</span>
+              <span>Bàn thuộc khu vực "{BOOKING_AREAS.find(a => a.id === selectedArea)?.name}"</span>
+              <span className="text-emerald-700 font-bold text-xs">Chọn bàn</span>
             </h3>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-2">
               {TABLES_MAP.filter(t => t.area === selectedArea).map(tbl => {
                 const isSelected = selectedTableId === tbl.id;
                 return (
@@ -350,27 +371,27 @@ const BookingView = () => {
                     key={tbl.id}
                     type="button"
                     onClick={() => setSelectedTableId(tbl.id)}
-                    className={`p-4 rounded-2xl border-2 text-center transition-all btn-press relative flex flex-col items-center ${
+                    className={`min-h-16 p-3 rounded-2xl border-2 text-left transition-all btn-press relative flex items-center gap-3 ${
                       isSelected
                         ? 'border-orange-500 bg-white shadow-lg ring-2 ring-orange-500/20'
                         : 'border-emerald-200 bg-white hover:border-emerald-400'
                     }`}
                   >
-                    {isSelected && (
-                      <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-orange-500 text-white flex items-center justify-center text-[10px] font-bold">
-                        ✓
-                      </span>
-                    )}
-                    <span className="text-xl mb-1">{tbl.shape === 'round' ? '⭕' : tbl.shape === 'rect' ? '🔲' : '⏹️'}</span>
-                    <h5 className="font-black text-xs text-gray-900">{tbl.name}</h5>
-                    <p className="text-[11px] text-gray-400 mt-0.5">Sức chứa: {tbl.capacity} người</p>
+                    <span className="text-xl">{tbl.shape === 'round' ? '⭕' : tbl.shape === 'rect' ? '🔲' : '⏹️'}</span>
+                    <span className="min-w-0 flex-1">
+                      <h5 className="font-black text-sm text-gray-900">{tbl.name}</h5>
+                      <span className="text-sm text-gray-600">Sức chứa {tbl.capacity} khách · Còn trống</span>
+                    </span>
+                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${isSelected ? 'bg-[var(--brand-soft)] text-[#8A3100]' : 'bg-green-50 text-green-800'}`}>
+                      {isSelected ? 'Đã chọn' : 'Trống'}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 flex gap-3 bg-white/95 p-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur">
             <button
               type="button"
               onClick={() => setCurrentStep(1)}
@@ -381,7 +402,7 @@ const BookingView = () => {
             <button
               type="button"
               onClick={() => setCurrentStep(3)}
-              className="flex-1 bg-gradient-to-r from-orange-500 to-red-500 text-white font-extrabold py-4 rounded-2xl shadow-lg shadow-orange-500/25 btn-press text-sm flex items-center justify-center gap-2"
+              className="flex-1 min-h-11 bg-[var(--brand)] text-[#1F1B16] font-bold py-3 rounded-xl shadow-sm btn-press text-sm flex items-center justify-center gap-2"
             >
               Tiếp tục gọi món trước <ArrowRight className="w-4 h-4" />
             </button>
@@ -429,7 +450,7 @@ const BookingView = () => {
                       <button
                         type="button"
                         onClick={() => changePreOrderQty(item.id, -1)}
-                        className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center font-bold text-xs"
+                        className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center font-bold text-sm"
                       >
                         -
                       </button>
@@ -437,7 +458,7 @@ const BookingView = () => {
                       <button
                         type="button"
                         onClick={() => changePreOrderQty(item.id, 1)}
-                        className="w-6 h-6 rounded bg-orange-500 text-white flex items-center justify-center font-bold text-xs"
+                        className="w-11 h-11 rounded-lg bg-[var(--brand)] text-[#1F1B16] flex items-center justify-center font-bold text-sm"
                       >
                         +
                       </button>
@@ -456,7 +477,7 @@ const BookingView = () => {
             })}
           </div>
 
-          <div className="flex gap-3">
+          <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 flex gap-3 bg-white/95 p-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur">
             <button
               type="button"
               onClick={() => setCurrentStep(2)}
@@ -467,7 +488,7 @@ const BookingView = () => {
             <button
               type="button"
               onClick={() => setCurrentStep(4)}
-              className="flex-1 bg-gradient-to-r from-orange-500 to-red-500 text-white font-extrabold py-4 rounded-2xl shadow-lg shadow-orange-500/25 btn-press text-sm flex items-center justify-center gap-2"
+              className="flex-1 min-h-11 bg-[var(--brand)] text-[#1F1B16] font-bold py-3 rounded-xl shadow-sm btn-press text-sm flex items-center justify-center gap-2"
             >
               {preOrderItems.length > 0 ? `Tiếp tục (${preOrderItems.length} món)` : 'Bỏ qua & Sang bước xác nhận'} <ArrowRight className="w-4 h-4" />
             </button>
@@ -504,6 +525,7 @@ const BookingView = () => {
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   required
                   value={phone}
                   onChange={e => setPhone(e.target.value)}
@@ -540,8 +562,9 @@ const BookingView = () => {
           </div>
 
           {/* Tóm tắt đặt bàn & Tiền cọc (Deposit) */}
-          <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-orange-200 rounded-3xl p-5 space-y-3">
-            <h4 className="font-black text-xs text-orange-950 uppercase tracking-wider">
+          <div className="sticky bottom-0 z-20 -mx-6 sm:-mx-8 p-4 pb-[calc(16px+env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-orange-200 shadow-[0_-8px_24px_rgba(31,27,22,0.08)] space-y-3">
+          <div className="bg-[var(--brand-soft)] border border-orange-200 rounded-2xl p-4 space-y-3">
+            <h4 className="font-bold text-sm text-[#6B2B00] uppercase tracking-wider">
               TỔNG KẾT ĐẶT BÀN & TIỀN CỌC GIỮ CHỖ
             </h4>
             <div className="space-y-1.5 text-xs text-gray-700 border-b border-orange-200/60 pb-3">
@@ -571,11 +594,11 @@ const BookingView = () => {
                 <div className="flex justify-between items-center">
                   <div>
                     <p className="font-black text-sm text-gray-900">Tiền cọc giữ chỗ:</p>
-                    <p className="text-[10px] text-gray-500">
+                    <p className="text-xs text-gray-600">
                       {selectedArea === 'vip' ? 'Phòng VIP tiêu chuẩn cọc 500k' : 'Đoàn đông cọc 200k (trừ vào hóa đơn ăn)'}
                     </p>
                   </div>
-                  <span className="font-black text-lg text-orange-600">{formatPrice(requiredDeposit)}</span>
+                  <span className="font-black text-xl text-[#A53F08]">{formatPrice(requiredDeposit)}</span>
                 </div>
 
                 {depositPaid ? (
@@ -587,7 +610,7 @@ const BookingView = () => {
                   <button
                     type="button"
                     onClick={() => setShowDepositQR(true)}
-                    className="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-xs shadow btn-press flex items-center justify-center gap-2"
+                    className="mt-3 w-full min-h-11 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow-sm btn-press flex items-center justify-center gap-2"
                   >
                     <CreditCard className="w-4 h-4" />
                     Thanh toán cọc VietQR ({formatPrice(requiredDeposit)})
@@ -610,25 +633,44 @@ const BookingView = () => {
             <button
               type="button"
               onClick={() => setCurrentStep(3)}
-              className="py-4 px-6 rounded-2xl border-2 border-gray-200 font-bold text-xs text-gray-600 hover:bg-gray-100"
+              className="min-h-11 py-3 px-6 rounded-xl border border-gray-300 font-bold text-sm text-gray-700 hover:bg-gray-100"
             >
               Quay lại
             </button>
             <button
               type="button"
               onClick={handleFinalSubmit}
-              className="flex-1 bg-gradient-to-r from-orange-500 to-red-500 text-white font-extrabold py-4 rounded-2xl shadow-lg shadow-orange-500/25 btn-press text-sm flex items-center justify-center gap-2"
+              className="flex-1 min-h-11 bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] font-bold py-3 rounded-xl shadow-sm btn-press text-sm flex items-center justify-center gap-2"
             >
               <CheckCircle className="w-4 h-4" /> Hoàn tất & Nhận mã Check-in QR
             </button>
+          </div>
           </div>
         </div>
       )}
 
       {/* ================= MODAL: THẺ QR CHECK-IN NHẬN BÀN & THÔNG BÁO TỰ ĐỘNG ================= */}
       {bookingPass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full shadow-2xl text-center space-y-4">
+        <Modal
+          isOpen
+          onClose={() => setBookingPass(null)}
+          title="Mã nhận bàn (Check-in)"
+          description="Lưu mã QR và xuất trình khi đến nhà hàng."
+          width="440px"
+          footer={(
+            <button
+              type="button"
+              onClick={() => {
+                setBookingPass(null);
+                setCurrentStep(1);
+              }}
+              className="ui-button ui-button--primary w-full"
+            >
+              Hoàn tất & Về trang chủ
+            </button>
+          )}
+        >
+          <div className="text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle className="w-8 h-8" />
             </div>
@@ -637,7 +679,6 @@ const BookingView = () => {
               <span className="text-[10px] bg-orange-100 text-orange-700 px-3 py-1 rounded-full font-black uppercase tracking-wider">
                 ĐẶT BÀN THÀNH CÔNG
               </span>
-              <h3 className="font-black text-xl text-gray-900 mt-2">Mã Nhận Bàn (Check-in)</h3>
               <p className="font-mono text-2xl font-black text-orange-600 tracking-widest mt-1">
                 {bookingPass.code}
               </p>
@@ -646,12 +687,17 @@ const BookingView = () => {
             {/* Check-in QR Pass */}
             <div className="bg-gray-50 border-2 border-dashed border-gray-300 rounded-3xl p-4 flex flex-col items-center">
               <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${bookingPass.code}`}
+                src={bookingQrUrl}
                 alt="Check-in QR"
-                className="w-40 h-40 rounded-xl"
+                loading="lazy"
+                decoding="async"
+                className="h-56 w-56 max-w-full rounded-xl object-contain"
               />
               <p className="text-[10px] text-gray-400 mt-2">Đưa mã này cho lễ tân khi quý khách tới nơi</p>
             </div>
+            <a href={bookingQrUrl} download={`check-in-${bookingPass.code}.png`} target="_blank" rel="noopener noreferrer" className="ui-button ui-button--secondary w-full">
+              Lưu ảnh QR
+            </a>
 
             {/* Thông báo đa kênh mô phỏng */}
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-left text-xs space-y-1">
@@ -662,17 +708,8 @@ const BookingView = () => {
               {bookingPass.email && <p className="text-[11px] text-blue-700">📧 Email gửi vé đến: <b>{bookingPass.email}</b></p>}
             </div>
 
-            <button
-              onClick={() => {
-                setBookingPass(null);
-                setCurrentStep(1);
-              }}
-              className="w-full bg-gray-900 text-white font-extrabold py-3.5 rounded-2xl text-xs btn-press"
-            >
-              Hoàn tất & Về trang chủ
-            </button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ================= MODAL: THANH TOÁN TIỀN CỌC VIETQR ================= */}

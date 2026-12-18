@@ -636,6 +636,7 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
                 <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="Ví dụ: 0901234567, 0987654321..."

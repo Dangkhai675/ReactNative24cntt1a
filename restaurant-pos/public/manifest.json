@@ -1,17 +1,23 @@
 {
-  "short_name": "SmartPOS",
+  "short_name": "Vị Ngon",
   "name": "Smart Restaurant POS - Gọi Món & Đặt Bàn",
   "icons": [
     {
-      "src": "./favicon.svg",
+      "src": "./icon-192.svg",
       "type": "image/svg+xml",
-      "sizes": "192x192 512x512"
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ],
   "start_url": "./?view=qr",
   "scope": "./",
-  "background_color": "#F8F9FA",
-  "theme_color": "#FF6B35",
-  "display": "standalone",
-  "orientation": "portrait"
+  "background_color": "#FAF7F2",
+  "theme_color": "#E8590C",
+  "display": "standalone"
 }

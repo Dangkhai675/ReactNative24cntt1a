@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LayoutGrid, TrendingUp, Users, Calendar, Bell, QrCode, X, Plus, Minus,
   Trash2, ChevronRight, CreditCard, Banknote, Smartphone, CheckCircle,
   Clock, AlertCircle, ChefHat, Utensils, Receipt, ArrowLeftRight, Merge,
-  Settings, BarChart3, Printer, Globe, Briefcase, Shield, Lock
+  Settings, BarChart3, Printer, Globe, Briefcase, Shield, Lock,
+  MoreHorizontal, List, LayoutDashboard
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getElapsedTime, formatTime, roundToNearestThousand } from '../data/mockData';
@@ -19,26 +20,27 @@ import InvoiceHistoryModal from '../components/admin/InvoiceHistoryModal';
 import ShiftCloseModal from '../components/admin/ShiftCloseModal';
 import OperationsHubModal from '../components/admin/OperationsHubModal';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
+import UiBadge from '../components/ui/Badge';
 
 // ============= KPI STAT CARD =============
 const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%' }) => (
-  <div className="bg-white rounded-2xl p-3 sm:p-5 border border-gray-100 shadow-sm flex flex-col justify-between">
-    <div className="flex items-start justify-between mb-2 sm:mb-4">
-      <div className={`w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center ${color} text-sm sm:text-base`}>
+  <div className="ui-stat-card flex flex-col justify-between">
+    <div className="flex items-start justify-between gap-2 mb-2">
+      <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-[var(--brand-soft)] text-[var(--brand)]">
         {icon}
       </div>
       {trend !== null && trend !== undefined && Number.isFinite(Number(trend)) && (
-        <span className={`flex items-center gap-0.5 text-[10px] sm:text-xs font-bold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full ${
-          Number(trend) < 0 ? 'text-red-600 bg-red-50' : 'text-emerald-600 bg-emerald-50'
+        <span className={`ui-badge ${
+          Number(trend) < 0 ? 'ui-badge--danger' : 'ui-badge--success'
         }`}>
           {Number(trend) < 0 ? '↓' : '↑'} {Math.abs(Number(trend))}{trendUnit}
         </span>
       )}
     </div>
-    <div>
-      <div className="text-base sm:text-2xl font-black text-dark-900 leading-tight mb-0.5">{value}</div>
-      <div className="text-xs sm:text-sm font-semibold text-gray-500 truncate">{label}</div>
-      {sub && <div className="text-[10px] sm:text-xs text-gray-400 mt-0.5 truncate hidden sm:block">{sub}</div>}
+    <div className="mt-1">
+      <div className="text-xl sm:text-2xl font-black text-[var(--text)] leading-tight tabular-nums">{value}</div>
+      <div className="ui-stat-card__label mt-1 truncate">{label}</div>
+      {sub && <div className="ui-stat-card__description truncate">{sub}</div>}
     </div>
   </div>
 );
@@ -57,48 +59,56 @@ const TableCard = ({ table, onClick }) => {
   }, [table.seatTime]);
 
   const statusConfig = {
-    available: { bg: 'table-available', badge: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500', label: 'Trống' },
-    occupied: { bg: 'table-occupied', badge: 'bg-red-100 text-red-700', dot: 'bg-red-500', label: 'Có khách' },
-    reserved: { bg: 'table-reserved', badge: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500', label: 'Đã đặt' },
-    attention: { bg: 'table-attention', badge: 'bg-blue-100 text-blue-700', dot: 'bg-blue-500', label: table.attentionType === 'payment' ? '💳 T.Toán' : '🙋 Phục vụ' },
+    available: { stripe: 'available', badge: 'ui-badge--success', dot: 'bg-green-600', label: 'Trống' },
+    occupied: { stripe: 'occupied', badge: 'ui-badge--danger', dot: 'bg-red-700', label: 'Có khách' },
+    reserved: { stripe: 'reserved', badge: 'ui-badge--warning', dot: 'bg-amber-700', label: 'Đã đặt' },
+    attention: { stripe: 'attention', badge: 'ui-badge--info', dot: 'bg-blue-700', label: table.attentionType === 'payment' ? 'Thanh toán' : 'Phục vụ' },
   };
 
   const cfg = statusConfig[table.status] || statusConfig.available;
   const isAttention = table.status === 'attention';
+  const isLongVisit = table.seatTime && (Date.now() - new Date(table.seatTime).getTime()) > 90 * 60 * 1000;
 
   return (
     <div
       onClick={() => onClick(table)}
-      className={`${cfg.bg} rounded-xl sm:rounded-2xl p-2 sm:p-3.5 cursor-pointer border-2 transition-all hover:shadow-lg hover:-translate-y-0.5 ${
-        isAttention ? 'animate-blink' : ''
-      } flex flex-col justify-between min-h-[76px] sm:min-h-[118px]`}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick(table);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      className={`pos-table-card pos-table-card--${cfg.stripe} ${isAttention ? 'pos-table-card--attention' : ''}`}
     >
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0 flex-1">
-          <span className="font-black text-dark-900 text-xs sm:text-base block truncate leading-tight">{table.name}</span>
-          <div className="flex items-center gap-1 mt-0.5">
+          <span className="font-bold text-[var(--text)] text-sm block truncate leading-tight">{table.name}</span>
+          <div className="flex items-center gap-1 mt-1">
             <div className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${cfg.dot} flex-shrink-0`} />
-            <span className={`text-[9px] sm:text-xs font-bold px-1.5 py-0.2 rounded-full ${cfg.badge} truncate`}>{cfg.label}</span>
+            <span className={`ui-badge ${cfg.badge} !px-2 !py-0.5 truncate`}>{cfg.label}</span>
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="text-[10px] sm:text-xs text-gray-500 font-bold">{table.capacity}👤</div>
-          {table.seatTime && <div className="text-[9px] sm:text-xs text-gray-600 font-medium mt-0.5 hidden sm:block">⏱{elapsed}</div>}
+          <div className="text-sm text-[var(--text-muted)] font-semibold">{table.capacity} chỗ</div>
+          {isLongVisit && <Clock className="w-4 h-4 text-amber-700 ml-auto mt-1" aria-label="Khách đã ngồi hơn 90 phút" />}
+          {table.seatTime && <div className="text-sm text-[var(--text-muted)] mt-1">{elapsed}</div>}
         </div>
       </div>
 
       {table.status === 'occupied' || table.status === 'attention' ? (
-        <div className="mt-1 pt-1 border-t border-black/5 flex items-center justify-between gap-1">
-          <div className="text-[9px] sm:text-xs text-gray-500 hidden sm:block truncate">{table.currentOrder.length} món</div>
-          <div className="font-black text-dark-900 text-[10px] sm:text-xs truncate ml-auto">{formatPrice(table.totalAmount)}</div>
+        <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-1">
+          <div className="text-sm text-[var(--text-muted)] truncate">{table.currentOrder.length} món</div>
+          <div className="font-bold text-[var(--text)] text-sm truncate ml-auto">{formatPrice(table.totalAmount)}</div>
         </div>
       ) : table.status === 'reserved' ? (
-        <div className="mt-1 pt-1 border-t border-black/5 flex items-center justify-between text-[9px] sm:text-xs text-gray-600 truncate gap-1">
+        <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-sm text-[var(--text-muted)] truncate gap-1">
           <span className="truncate">{table.reservedBy || 'Đã đặt'}</span>
-          <span className="font-semibold text-gray-700 flex-shrink-0">{table.reservedTime}</span>
+          <span className="font-semibold text-[var(--text)] flex-shrink-0">{table.reservedTime}</span>
         </div>
       ) : (
-        <div className="text-[9px] sm:text-xs text-gray-400 italic mt-0.5 truncate">Sẵn sàng</div>
+        <div className="text-sm text-[var(--text-muted)] mt-3 pt-2 border-t border-[var(--border)] truncate">Sẵn sàng</div>
       )}
     </div>
   );
@@ -124,6 +134,14 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
   const [showTransfer, setShowTransfer] = useState(false);
   const [pendingCancelIdx, setPendingCancelIdx] = useState(null);
   const [showPinModal, setShowPinModal] = useState(false);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
   const subtotal = table.totalAmount;
   const discountAmount = Math.round(subtotal * (discount / 100));
@@ -231,45 +249,45 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center modal-overlay p-2 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end md:items-center justify-center modal-overlay p-0 md:p-4" onClick={onClose}>
       <div
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-lg animate-slide-up overflow-hidden max-h-[92vh] flex flex-col"
+      className="bg-white rounded-t-[20px] md:rounded-2xl shadow-2xl w-full max-w-lg animate-slide-up overflow-hidden max-h-[90dvh] md:max-h-[calc(100dvh-32px)] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-dark-900 to-dark-800 p-3.5 sm:p-5 flex-shrink-0">
+      <div className="bg-white p-3.5 sm:p-5 flex-shrink-0 border-b border-[var(--border)]">
           <div className="flex items-center justify-between">
             <div className="min-w-0 flex-1">
-              <h2 className="text-white font-black text-lg sm:text-xl truncate">{table.name}</h2>
+            <h2 className="text-[var(--text)] font-bold text-lg sm:text-xl truncate">{table.name}</h2>
               <div className="flex items-center gap-2 mt-0.5">
                 {table.seatTime && (
-                  <span className="text-gray-400 text-xs sm:text-sm flex items-center gap-1">
+                <span className="text-[var(--text-muted)] text-xs sm:text-sm flex items-center gap-1">
                     <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {getElapsedTime(table.seatTime)}
                   </span>
                 )}
-                <span className="text-primary-400 font-bold text-xs sm:text-sm">{formatPrice(table.totalAmount)}</span>
+              <span className="text-[var(--brand)] font-bold text-xs sm:text-sm">{formatPrice(table.totalAmount)}</span>
               </div>
             </div>
             <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
               <button
                 onClick={() => setShowTransfer(true)}
-                className="bg-white/10 hover:bg-white/20 text-white px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-all"
+              className="bg-[var(--bg)] hover:bg-[var(--brand-soft)] text-[var(--text)] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-all min-h-11"
                 title="Chuyển hoặc gộp bàn"
               >
-                <ArrowLeftRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-primary-400" />
+              <ArrowLeftRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--brand)]" />
                 <span className="hidden sm:inline">Chuyển/Gộp</span>
               </button>
-              <button onClick={() => setShowQR(true)} className="bg-white/10 hover:bg-white/20 text-white p-1.5 sm:p-2 rounded-xl transition-all" title="QR Code bàn">
+            <button onClick={() => setShowQR(true)} className="bg-[var(--bg)] hover:bg-[var(--brand-soft)] text-[var(--text)] p-1.5 sm:p-2 rounded-xl transition-all min-w-11 min-h-11" title="QR Code bàn">
                 <QrCode className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
-              <button onClick={onClose} className="bg-white/10 hover:bg-white/20 text-white p-1.5 sm:p-2 rounded-xl transition-all">
+            <button onClick={onClose} className="bg-[var(--bg)] hover:bg-gray-200 text-[var(--text)] p-1.5 sm:p-2 rounded-xl transition-all min-w-11 min-h-11" aria-label="Đóng">
                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-1 mt-4 bg-white/10 rounded-xl p-1">
+          <div className="flex gap-1 mt-4 bg-[var(--bg)] rounded-xl p-1">
             {[
               { id: 'order', label: '📋 Đơn hàng' },
               { id: 'checkout', label: '💳 Thanh toán' },
@@ -278,7 +296,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${
-                  activeTab === tab.id ? 'bg-white text-dark-900 shadow-sm' : 'text-gray-400 hover:text-white'
+                  activeTab === tab.id ? 'bg-white text-[var(--text)] shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
                 {tab.label}
@@ -287,7 +305,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
           </div>
         </div>
 
-        <div className="overflow-y-auto" style={{ maxHeight: 'calc(90vh - 180px)' }}>
+        <div className="overflow-y-auto flex-1 min-h-0">
           {activeTab === 'order' ? (
             <div className="p-5 space-y-4">
               {table.status === 'attention' && (
@@ -373,7 +391,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
               </div>
 
               {/* Total */}
-              <div className="border-t border-gray-100 pt-4">
+              <div className="sticky bottom-0 -mx-5 border-t border-gray-100 bg-white/95 px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] backdrop-blur">
                 <div className="flex justify-between items-center">
                   <span className="text-gray-500">Tổng tạm tính</span>
                   <span className="font-black text-xl text-dark-900">{formatPrice(table.totalAmount)}</span>
@@ -588,8 +606,8 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
 };
 
 // ============= POS DASHBOARD =============
-const POSDashboard = ({ user }) => {
-  const { tables, todayStats, bookings, restaurantInfo, currentStaff } = useRestaurant();
+const POSDashboard = ({ user, onSwitchCustomer }) => {
+  const { tables, todayStats, bookings, restaurantInfo, currentStaff, clearAttention, addToast } = useRestaurant();
   const activeUser = user || currentStaff;
   const isManager = activeUser?.staffRole === 'manager';
 
@@ -603,18 +621,85 @@ const POSDashboard = ({ user }) => {
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [showHubModal, setShowHubModal] = useState(false);
-  const [mobileScrollMode, setMobileScrollMode] = useState('columns2'); // 'columns2' | 'columns3' | 'singleRow'
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [filterArea, setFilterArea] = useState('all');
+  const [hubInitialTab, setHubInitialTab] = useState('promotions');
+  const [now, setNow] = useState(() => new Date());
+  const [mobileScrollMode, setMobileScrollMode] = useState('grid');
+  const [mobileNavActive, setMobileNavActive] = useState('tables');
   const [showStatsMobile, setShowStatsMobile] = useState(false);
+  const [attentionSoundEnabled, setAttentionSoundEnabled] = useState(false);
+  const attentionAudioContextRef = useRef(null);
+  const previousAttentionIdsRef = useRef(new Set(tables.filter(table => table.status === 'attention').map(table => table.id)));
 
-  const upcomingBookings = bookings.filter(b => b.status === 'confirmed').slice(0, 5);
-  const filteredTables = tables.filter(t => filterStatus === 'all' || t.status === filterStatus);
+  useEffect(() => {
+    const attentionIds = new Set(tables.filter(table => table.status === 'attention').map(table => table.id));
+    const hasNewRequest = [...attentionIds].some(id => !previousAttentionIdsRef.current.has(id));
+    previousAttentionIdsRef.current = attentionIds;
+    if (!hasNewRequest) return;
 
-  // Nhóm các bàn theo cột để cuộn ngang mượt mà 100% y hệt như thanh danh mục QROrderView
-  const groupSize = mobileScrollMode === 'singleRow' ? 1 : mobileScrollMode === 'columns3' ? 3 : 2;
-  const mobileTableGroups = [];
-  for (let i = 0; i < filteredTables.length; i += groupSize) {
-    mobileTableGroups.push(filteredTables.slice(i, i + groupSize));
-  }
+    if (typeof navigator !== 'undefined') navigator.vibrate?.([80, 40, 80]);
+    const context = attentionAudioContextRef.current;
+    if (attentionSoundEnabled && context?.state === 'running') {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(660, context.currentTime);
+      gain.gain.setValueAtTime(0.1, context.currentTime);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.16);
+    }
+  }, [tables, attentionSoundEnabled]);
+
+  const toggleAttentionSound = async () => {
+    if (attentionSoundEnabled) {
+      setAttentionSoundEnabled(false);
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      addToast('Trình duyệt này không hỗ trợ âm báo bàn.', 'error');
+      return;
+    }
+    const context = attentionAudioContextRef.current || new AudioContextClass();
+    try {
+      await context.resume();
+      attentionAudioContextRef.current = context;
+      setAttentionSoundEnabled(true);
+    } catch {
+      addToast('Không bật được âm báo. Hãy kiểm tra quyền âm thanh của trình duyệt.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!showMoreMenu || !window.matchMedia('(max-width: 767px)').matches) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') setShowMoreMenu(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu]);
+
+  const upcomingBookings = bookings
+    .filter(b => b.status === 'confirmed')
+    .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')))
+    .slice(0, 5);
+  const filteredTables = tables.filter(t =>
+    (filterStatus === 'all' || t.status === filterStatus) &&
+    (filterArea === 'all' || t.area === filterArea)
+  );
 
   const statusCounts = {
     available: tables.filter(t => t.status === 'available').length,
@@ -624,135 +709,110 @@ const POSDashboard = ({ user }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-36 sm:pb-16">
+    <div className="min-h-screen bg-[var(--bg)] pb-36 sm:pb-16">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28 sm:pb-8">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-8">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl sm:text-2xl">🍴</span>
-              <h1 className="text-xl sm:text-3xl font-black text-dark-900 leading-tight">{restaurantInfo?.name || 'Vị Ngon Restaurant'}</h1>
+        <div className="mb-4 sm:mb-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[var(--brand-soft)] flex items-center justify-center text-xl flex-shrink-0">🍴</span>
+              <h1 className="text-lg sm:text-2xl font-black text-[var(--text)] leading-tight truncate">{restaurantInfo?.name || 'Vị Ngon Restaurant'}</h1>
             </div>
-            <p className="text-gray-500 mt-1 flex items-center gap-2 text-xs sm:text-sm">
-              <span>{new Date().toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
-              <span>·</span>
-              <span className="text-primary-600 font-semibold">{restaurantInfo?.hotline}</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {statusCounts.attention > 0 && (
-              <div className="flex items-center gap-1.5 bg-blue-500 text-white px-2.5 py-1.5 rounded-xl text-xs font-bold animate-pulse">
-                <Bell className="w-3.5 h-3.5" />
-                <span>{statusCounts.attention} chú ý</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setFilterStatus('attention')}
+                className="relative min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--text)] hover:bg-[var(--brand-soft)]"
+                aria-label={`${statusCounts.attention} bàn cần chú ý`}
+              >
+                <Bell className="w-5 h-5" />
+                <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-700 text-white text-xs font-bold flex items-center justify-center">
+                  {statusCounts.attention}
+                </span>
+              </button>
             )}
-
-            <span className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1 ${
-              isManager ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-blue-100 text-blue-800 border border-blue-200'
-            }`}>
-              <Shield className="w-3.5 h-3.5" />
-              {isManager ? 'Quản lý (Full quyền)' : 'Thu ngân (Giới hạn)'}
-            </span>
-
-            <button
-              onClick={() => setShowMenuModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <Utensils className="w-3.5 h-3.5 text-orange-500" />
-              <span>Thực đơn</span>
-            </button>
-
-            <button
-              onClick={() => setShowBookingModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <Calendar className="w-3.5 h-3.5 text-purple-600" />
-              <span>Đặt bàn</span>
-            </button>
-
-            <button
-              onClick={() => setShowInvoiceModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <Receipt className="w-3.5 h-3.5 text-blue-600" />
-              <span>Hóa đơn</span>
-            </button>
-
-            <button
-              onClick={() => setShowShiftModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <Briefcase className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Kết ca</span>
-            </button>
-
-            <button
-              onClick={() => setShowAnalyticsModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Báo cáo</span>
-            </button>
-
-            <button
-              onClick={() => setShowHubModal(true)}
-              className="bg-gradient-to-r from-orange-500 to-red-500 hover:brightness-110 text-white px-2.5 py-1.5 rounded-xl text-xs font-black shadow flex items-center gap-1.5 btn-press"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Quản trị & Kho</span>
-            </button>
-
-            <button
-              onClick={() => setShowQRPrintModal(true)}
-              className="bg-white hover:bg-gray-50 border border-gray-200 text-dark-900 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 btn-press"
-            >
-              <Printer className="w-3.5 h-3.5 text-primary-500" />
-              <span>In QR</span>
-            </button>
-
-            <button
-              onClick={() => setShowSettingsModal(true)}
-              className="bg-dark-900 hover:bg-black text-white px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5 btn-press"
-            >
-              <Settings className="w-3.5 h-3.5 text-amber-400" />
-              <span>Cài đặt</span>
-            </button>
           </div>
+          <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
+            <span>{now.toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+            <span>·</span>
+            <span>{now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+            {restaurantInfo?.hotline && <><span>·</span><span>{restaurantInfo.hotline}</span></>}
+            <UiBadge variant="neutral" className="ml-auto">{isManager ? 'Quản lý' : 'Thu ngân'}</UiBadge>
+          </div>
+
+          <nav className="pos-desktop-nav mt-3 items-center gap-2 overflow-x-auto pb-1" aria-label="Chức năng POS">
+            {[
+              { label: 'Thực đơn', icon: <Utensils className="w-4 h-4" />, onClick: () => setShowMenuModal(true), active: showMenuModal },
+              { label: 'Đặt bàn', icon: <Calendar className="w-4 h-4" />, onClick: () => setShowBookingModal(true), active: showBookingModal },
+              { label: 'Hóa đơn', icon: <Receipt className="w-4 h-4" />, onClick: () => setShowInvoiceModal(true), active: showInvoiceModal },
+              { label: 'Kết ca', icon: <Briefcase className="w-4 h-4" />, onClick: () => setShowShiftModal(true), active: showShiftModal },
+              { label: 'Báo cáo', icon: <BarChart3 className="w-4 h-4" />, onClick: () => setShowAnalyticsModal(true), active: showAnalyticsModal },
+              { label: 'Quản trị & Kho', icon: <LayoutGrid className="w-4 h-4" />, onClick: () => { setHubInitialTab('promotions'); setShowHubModal(true); }, active: showHubModal },
+            ].map(item => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className={`flex min-h-11 flex-shrink-0 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${
+                  item.active
+                    ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[#8A3100]'
+                    : 'border-[var(--border)] bg-white text-[var(--text)] hover:bg-[var(--bg)]'
+                }`}
+              >
+                {item.icon}{item.label}
+              </button>
+            ))}
+
+            <div className="relative flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu(value => !value)}
+                aria-expanded={showMoreMenu}
+                className="flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--bg)]"
+              >
+                <MoreHorizontal className="w-4 h-4" /> Thêm
+              </button>
+              {showMoreMenu && (
+                <div className="absolute right-0 top-full z-30 mt-1 min-w-44 rounded-xl border border-[var(--border)] bg-white p-1 shadow-lg">
+                  <button type="button" onClick={() => { setShowQRPrintModal(true); setShowMoreMenu(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg)]"><Printer className="mr-2 inline w-4 h-4" />In QR</button>
+                  <button type="button" onClick={() => { setShowSettingsModal(true); setShowMoreMenu(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg)]"><Settings className="mr-2 inline w-4 h-4" />Cài đặt</button>
+                  <button type="button" onClick={() => { setHubInitialTab('audit'); setShowHubModal(true); setShowMoreMenu(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg)]"><Shield className="mr-2 inline w-4 h-4" />Nhật ký</button>
+                </div>
+              )}
+            </div>
+          </nav>
         </div>
 
         {/* Alert Banner: Yêu cầu phục vụ / thanh toán từ khách */}
         {statusCounts.attention > 0 && (
-          <div className="mb-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-2xl p-3 sm:p-4 text-white shadow-xl flex items-center justify-between border border-blue-400/50 animate-pulse">
+          <div className="mb-4 bg-[var(--warning-soft)] rounded-xl p-3 text-[var(--text)] shadow-sm flex items-center justify-between border border-amber-200 border-l-4 border-l-amber-700">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg flex-shrink-0 animate-bounce">
-                🛎️
-              </div>
+              <Bell className="w-5 h-5 text-amber-800 flex-shrink-0" />
               <div className="min-w-0">
-                <h4 className="font-black text-xs sm:text-sm truncate">CÓ {statusCounts.attention} BÀN ĐANG YÊU CẦU PHỤC VỤ / THANH TOÁN</h4>
-                <p className="text-blue-100 text-[11px] truncate">Khách hàng vừa bấm chuông gọi từ điện thoại tại bàn</p>
+                <h4 className="font-bold text-sm truncate">{statusCounts.attention} bàn cần chú ý</h4>
               </div>
             </div>
             <button
               onClick={() => setFilterStatus('attention')}
-              className="bg-white hover:bg-blue-50 text-blue-800 text-xs font-black px-3 py-1.5 rounded-xl shadow btn-press flex-shrink-0 transition-all"
+              className="bg-white hover:bg-amber-100 text-[#6B3B00] text-sm font-bold px-3 py-2 rounded-lg border border-amber-300 flex-shrink-0 transition-all"
             >
-              Xem bàn ngay
+              Xem bàn
             </button>
           </div>
         )}
 
         {/* Mobile Quick Stats Ribbon (Tiết kiệm diện tích trên điện thoại để thấy ngay toàn bộ sơ đồ bàn) */}
-        <div className="sm:hidden mb-2.5 bg-gray-900 text-white rounded-2xl p-2.5 shadow-md flex items-center justify-between border border-white/10">
+        <div className="sm:hidden mb-2.5 bg-white text-[var(--text)] rounded-xl p-2.5 shadow-sm flex items-center justify-between border border-[var(--border)]">
           <div className="flex items-center gap-2 text-xs truncate">
-            <span className="font-extrabold text-emerald-400">💰 {formatPrice(todayStats.revenue)}</span>
-            <span className="text-gray-600">|</span>
-            <span className="font-semibold text-gray-200">⚡ {statusCounts.occupied + statusCounts.attention}/{tables.length} bàn</span>
-            <span className="text-gray-600">|</span>
-            <span className="font-semibold text-purple-300">📅 {upcomingBookings.length} đặt</span>
+            <span className="font-bold text-[var(--text)]">💰 {formatPrice(todayStats.revenue)}</span>
+            <span className="text-gray-400">|</span>
+            <span className="font-semibold text-[var(--text)]">⚡ {statusCounts.occupied + statusCounts.attention}/{tables.length} bàn</span>
+            <span className="text-gray-400">|</span>
+            <span className="font-semibold text-[var(--text)]">📅 {upcomingBookings.length} đặt</span>
           </div>
           <button
             onClick={() => setShowStatsMobile(!showStatsMobile)}
-            className="text-[10px] font-extrabold px-2 py-1 bg-white/10 hover:bg-white/20 text-orange-300 rounded-lg flex-shrink-0 transition-all ml-1"
+            className="text-xs font-bold px-2 py-1 bg-[var(--brand-soft)] hover:bg-orange-100 text-[#8A3100] rounded-lg flex-shrink-0 transition-all ml-1"
           >
             {showStatsMobile ? 'Ẩn số liệu ▲' : 'Báo cáo ▼'}
           </button>
@@ -761,44 +821,38 @@ const POSDashboard = ({ user }) => {
         {/* Khối Thống kê chi tiết & Doanh thu: Trên mobile mặc định ẩn để bàn hiển thị ngay, có thể bấm mở ra */}
         <div className={`${showStatsMobile ? 'block' : 'hidden'} sm:block space-y-4 mb-4 sm:mb-8`}>
           {/* Executive Owner & Cashier Financial Bar (Dành cho Chủ quán & Thu ngân) */}
-          <div className="bg-gradient-to-r from-gray-900 via-dark-800 to-gray-900 rounded-2xl p-3.5 sm:p-4 text-white shadow-xl border border-white/10 relative overflow-hidden animate-fade-in">
-            <div className="absolute -right-8 -bottom-8 w-44 h-44 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
+          <div className="bg-white rounded-2xl p-3.5 sm:p-4 text-[var(--text)] shadow-sm border border-[var(--border)] relative overflow-hidden">
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
               {/* Left: Live status */}
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center font-black text-white shadow-lg shadow-orange-500/30 flex-shrink-0 animate-pulse-glow">
+                <div className="w-10 h-10 rounded-2xl bg-[var(--brand-soft)] flex items-center justify-center font-black text-[var(--brand)] flex-shrink-0">
                   👑
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-black text-xs sm:text-sm text-white tracking-wide">TRUNG TÂM ĐIỀU HÀNH & TÀI CHÍNH (CHỦ & THU NGÂN)</h3>
-                    <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" /> CA LÀM VIỆC SẴN SÀNG
+                    <h3 className="font-bold text-sm text-[var(--text)] tracking-wide">TRUNG TÂM ĐIỀU HÀNH & TÀI CHÍNH</h3>
+                    <span className="ui-badge ui-badge--success">
+                      Ca làm việc sẵn sàng
                     </span>
                   </div>
-                  <p className="text-gray-400 text-[11px] sm:text-xs mt-0.5">
-                    Tài khoản thụ hưởng: <b className="text-emerald-400">Vietcombank · 9326986694</b> (NGUYEN DANG KHAI)
+                  <p className="text-[var(--text-muted)] text-sm mt-1">
+                    Tài khoản thụ hưởng: <b>Vietcombank · 9326986694</b> (NGUYEN DANG KHAI)
                   </p>
                 </div>
               </div>
 
-              {/* Right: Revenue Breakdown Ticker */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <div className="bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[10px] text-gray-400 block leading-tight">📱 VietQR Động</span>
-                  <span className="font-black text-xs sm:text-sm text-emerald-400">{formatPrice(todayStats.transferRevenue)}</span>
+              <div className="grid grid-cols-3 gap-2 text-xs md:min-w-[460px]">
+                <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-xl">
+                  <span className="text-xs text-[var(--text-muted)] block leading-tight">VietQR</span>
+                  <span className="font-bold text-sm text-[var(--text)] tabular-nums">{formatPrice(todayStats.transferRevenue)}</span>
                 </div>
-                <div className="bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[10px] text-gray-400 block leading-tight">💵 Tiền Mặt Quầy</span>
-                  <span className="font-black text-xs sm:text-sm text-amber-400">{formatPrice(todayStats.cashRevenue)}</span>
+                <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-xl">
+                  <span className="text-xs text-[var(--text-muted)] block leading-tight">Tiền mặt</span>
+                  <span className="font-bold text-sm text-[var(--text)] tabular-nums">{formatPrice(todayStats.cashRevenue)}</span>
                 </div>
-                <div className="bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[10px] text-gray-400 block leading-tight">💳 Thẻ</span>
-                  <span className="font-black text-xs sm:text-sm text-blue-300">{formatPrice(todayStats.cardRevenue)}</span>
-                </div>
-                <div className="bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[10px] text-gray-400 block leading-tight">⚡ Bàn Phục Vụ</span>
-                  <span className="font-black text-xs sm:text-sm text-orange-400">
+                <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-xl">
+                  <span className="text-xs text-[var(--text-muted)] block leading-tight">Bàn phục vụ</span>
+                  <span className="font-bold text-sm text-[var(--text)] tabular-nums">
                     {statusCounts.occupied + statusCounts.attention}/{tables.length} ({Math.round(((statusCounts.occupied + statusCounts.attention) / tables.length) * 100)}%)
                   </span>
                 </div>
@@ -809,16 +863,16 @@ const POSDashboard = ({ user }) => {
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             <StatCard
-              icon={<TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-600" />}
-              color="bg-emerald-50"
+              icon={<TrendingUp className="w-5 h-5" />}
+              color="bg-[var(--brand-soft)]"
               label="Doanh thu hôm nay"
               value={formatPrice(todayStats.revenue)}
               trend={todayStats.hasPreviousDayData ? todayStats.revenueChangePercent : null}
               sub={todayStats.hasPreviousDayData ? 'So với hôm qua' : 'Chưa có dữ liệu hôm qua'}
             />
             <StatCard
-              icon={<Receipt className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" />}
-              color="bg-blue-50"
+              icon={<Receipt className="w-5 h-5" />}
+              color="bg-[var(--brand-soft)]"
               label="Đơn hoàn thành"
               value={todayStats.completedOrders}
               trend={todayStats.hasPreviousDayData ? todayStats.orderChange : null}
@@ -826,15 +880,15 @@ const POSDashboard = ({ user }) => {
               sub="Trong ngày hôm nay"
             />
             <StatCard
-              icon={<Utensils className="w-5 h-5 sm:w-6 sm:h-6 text-primary-600" />}
-              color="bg-primary-50"
+              icon={<Utensils className="w-5 h-5" />}
+              color="bg-[var(--brand-soft)]"
               label="Bàn đang phục vụ"
               value={`${statusCounts.occupied + statusCounts.attention} / ${tables.length}`}
               sub={`${statusCounts.available} bàn trống · ${statusCounts.reserved} đặt trước`}
             />
             <StatCard
-              icon={<Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />}
-              color="bg-purple-50"
+              icon={<Calendar className="w-5 h-5" />}
+              color="bg-[var(--brand-soft)]"
               label="Đặt bàn sắp tới"
               value={upcomingBookings.length}
               sub={upcomingBookings[0] ? `Gần nhất: ${upcomingBookings[0].time} - ${upcomingBookings[0].name}` : 'Không có'}
@@ -845,7 +899,7 @@ const POSDashboard = ({ user }) => {
         <div className="grid lg:grid-cols-4 gap-4 sm:gap-6">
           {/* Floor Plan */}
           <div className="lg:col-span-3 min-w-0 w-full">
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            <div id="pos-tables" className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
               <div className="p-3 sm:p-5 border-b border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
                 <div className="flex items-center justify-between w-full sm:w-auto gap-2">
                   <h2 className="font-black text-dark-900 text-sm sm:text-lg flex items-center gap-1.5">
@@ -853,41 +907,34 @@ const POSDashboard = ({ user }) => {
                     <span className="text-[10px] sm:text-xs text-gray-400 font-normal">({filteredTables.length}/{tables.length})</span>
                   </h2>
 
-                  {/* Chuyển đổi số cột xem trên điện thoại */}
-                  <div className="sm:hidden flex items-center gap-0.5 bg-gray-100 p-0.5 rounded-lg border border-gray-200">
+                  {/* Lưới hoặc danh sách trên điện thoại */}
+                  <div className="pos-mobile-only flex items-center gap-1 bg-gray-100 p-1 rounded-lg border border-gray-200">
                     <button
-                      onClick={() => setMobileScrollMode('columns2')}
-                      className={`px-2 py-1 rounded text-[10px] font-black transition-all ${
-                        mobileScrollMode === 'columns2' ? 'bg-orange-500 text-white shadow-xs' : 'text-gray-600 hover:text-black'
+                      onClick={() => setMobileScrollMode('grid')}
+                      aria-pressed={mobileScrollMode === 'grid'}
+                      className={`min-h-11 min-w-11 rounded-lg text-xs font-bold transition-all ${
+                        mobileScrollMode === 'grid' ? 'bg-[var(--brand)] text-[#1F1B16] shadow-xs' : 'text-gray-600 hover:text-black'
                       }`}
-                      title="Cuộn ngang 2 tầng (6 cột)"
+                      title="Lưới bàn"
                     >
-                      ↔️ 2 Tầng
+                      <LayoutDashboard className="mx-auto h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => setMobileScrollMode('columns3')}
-                      className={`px-1.5 py-1 rounded text-[10px] font-black transition-all ${
-                        mobileScrollMode === 'columns3' ? 'bg-orange-500 text-white shadow-xs' : 'text-gray-600 hover:text-black'
+                      onClick={() => setMobileScrollMode('list')}
+                      aria-pressed={mobileScrollMode === 'list'}
+                      className={`min-h-11 min-w-11 rounded-lg text-xs font-bold transition-all ${
+                        mobileScrollMode === 'list' ? 'bg-[var(--brand)] text-[#1F1B16] shadow-xs' : 'text-gray-600 hover:text-black'
                       }`}
-                      title="Cuộn ngang 3 tầng (4 cột)"
+                      title="Danh sách bàn"
                     >
-                      ↔️ 3 Tầng
-                    </button>
-                    <button
-                      onClick={() => setMobileScrollMode('singleRow')}
-                      className={`px-1.5 py-1 rounded text-[10px] font-black transition-all ${
-                        mobileScrollMode === 'singleRow' ? 'bg-orange-500 text-white shadow-xs' : 'text-gray-600 hover:text-black'
-                      }`}
-                      title="Cuộn ngang 1 hàng"
-                    >
-                      ↔️ 1 Hàng
+                      <List className="mx-auto h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full scrollbar-none w-full sm:w-auto">
                   {[
-                    { id: 'all', label: 'Tất cả' },
+                    { id: 'all', label: `Tất cả (${tables.length})` },
                     { id: 'available', label: `Trống (${statusCounts.available})` },
                     { id: 'occupied', label: `Có khách (${statusCounts.occupied})` },
                     { id: 'reserved', label: `Đặt trước (${statusCounts.reserved})` },
@@ -906,37 +953,43 @@ const POSDashboard = ({ user }) => {
                 </div>
               </div>
 
-              <div className="p-2.5 sm:p-5">
-                {/* Thanh chỉ dẫn vuốt ngang trên điện thoại */}
-                <div className="sm:hidden flex items-center justify-between px-3 py-1.5 mb-2.5 bg-orange-50/90 border border-orange-200/80 rounded-xl text-orange-900 text-[11px] font-bold shadow-xs">
-                  <span className="flex items-center gap-1">
-                    <span>👈</span> <span>Vuốt ngang để lướt xem các bàn</span> <span>👉</span>
-                  </span>
-                  <span className="text-[10px] bg-orange-200 text-orange-900 px-1.5 py-0.5 rounded-md font-black flex-shrink-0">
-                    Cuộn ngang ↔️
-                  </span>
+              <div className="px-3 sm:px-5 pt-3">
+                <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Lọc khu vực bàn">
+                  {[
+                    { id: 'all', label: 'Tất cả khu vực' },
+                    { id: 'indoor', label: `Trong nhà (${tables.filter(t => t.area === 'indoor').length})` },
+                    { id: 'garden', label: `Sân vườn (${tables.filter(t => t.area === 'garden').length})` },
+                    { id: 'vip', label: `Phòng VIP (${tables.filter(t => t.area === 'vip').length})` },
+                  ].map(area => (
+                    <button
+                      key={area.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={filterArea === area.id}
+                      onClick={() => setFilterArea(area.id)}
+                      className={`min-h-10 rounded-full border px-3 text-sm font-semibold whitespace-nowrap ${
+                        filterArea === area.id
+                          ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[#8A3100]'
+                          : 'border-[var(--border)] bg-white text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {area.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
-                {/* ================= GIAO DIỆN DI ĐỘNG: CUỘN NGANG Y HỆT MENU QR (sm:hidden) ================= */}
-                <div className="sm:hidden w-full overflow-x-auto pb-4 pt-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
-                  <div className="flex gap-2.5 px-1" style={{ minWidth: 'max-content' }}>
-                    {mobileTableGroups.map((group, gIdx) => (
-                      <div
-                        key={gIdx}
-                        className={`${
-                          mobileScrollMode === 'singleRow' ? 'w-[145px]' : 'w-[155px]'
-                        } flex-shrink-0 flex flex-col gap-2.5`}
-                      >
-                        {group.map(table => (
-                          <TableCard key={table.id} table={table} onClick={setSelectedTable} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
+              <div className="p-2.5 sm:p-5">
+                <div className={`pos-mobile-table-grid grid gap-2.5 px-1 pb-4 pt-1 ${
+                  mobileScrollMode === 'list' ? 'grid-cols-1' : 'grid-cols-2'
+                }`}>
+                  {filteredTables.map(table => (
+                    <TableCard key={table.id} table={table} onClick={setSelectedTable} />
+                  ))}
                 </div>
 
                 {/* ================= GIAO DIỆN DESKTOP / TABLET (hidden sm:block) ================= */}
-                <div className="hidden sm:block">
+                <div className="pos-desktop-table-grid">
                   <div className="grid sm:grid-cols-3 md:grid-cols-4 gap-3">
                     {filteredTables.map(table => (
                       <TableCard key={table.id} table={table} onClick={setSelectedTable} />
@@ -966,24 +1019,27 @@ const POSDashboard = ({ user }) => {
           <div className="space-y-4">
             {/* Attention tables */}
             {statusCounts.attention > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-blue-100 overflow-hidden">
-                <div className="p-4 bg-blue-50 border-b border-blue-100">
-                  <h3 className="font-bold text-blue-800 flex items-center gap-2">
+              <div className="bg-white rounded-2xl shadow-sm border border-blue-200 overflow-hidden">
+              <div className="p-4 bg-[var(--info-soft)] border-b border-blue-100">
+                <h3 className="font-bold text-blue-900 flex items-center gap-2">
                     <Bell className="w-4 h-4" /> Cần xử lý ngay
                   </h3>
                 </div>
                 <div className="p-4 space-y-2">
                   {tables.filter(t => t.status === 'attention').map(t => (
-                    <button
+                    <div
                       key={t.id}
-                      onClick={() => setSelectedTable(t)}
-                      className="w-full text-left p-3 bg-blue-50 hover:bg-blue-100 rounded-xl transition-all border border-blue-200 animate-blink"
+                      className="p-3 bg-white rounded-xl border border-blue-200"
                     >
-                      <div className="font-semibold text-dark-900 text-sm">{t.name}</div>
+                      <div className="font-semibold text-[var(--text)] text-sm">{t.name}</div>
                       <div className="text-blue-600 text-xs mt-0.5">
                         {t.attentionType === 'payment' ? '💳 Yêu cầu thanh toán' : '🙋 Gọi phục vụ'}
                       </div>
-                    </button>
+                      <div className="mt-2 flex gap-2">
+                        <button type="button" onClick={() => setSelectedTable(t)} className="min-h-10 flex-1 rounded-lg bg-[var(--brand-soft)] px-3 text-sm font-semibold text-[#8A3100]">Xem bàn</button>
+                        <button type="button" onClick={() => clearAttention(t.id)} className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--text)]">Đã xử lý</button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1002,7 +1058,7 @@ const POSDashboard = ({ user }) => {
                 ) : (
                   upcomingBookings.map(booking => (
                     <div key={booking.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl">
-                      <div className="w-8 h-8 bg-primary-100 text-primary-600 rounded-lg flex items-center justify-center font-bold text-xs flex-shrink-0">
+                      <div className="min-w-12 h-8 bg-[var(--brand-soft)] text-[#8A3100] rounded-lg flex items-center justify-center font-bold text-xs flex-shrink-0 px-1">
                         {booking.time}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1057,6 +1113,7 @@ const POSDashboard = ({ user }) => {
       <OperationsHubModal
         isOpen={showHubModal}
         isManager={isManager}
+        initialTab={hubInitialTab}
         onClose={() => setShowHubModal(false)}
       />
 
@@ -1077,6 +1134,60 @@ const POSDashboard = ({ user }) => {
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
       />
+
+      {showMoreMenu && (
+        <div
+          className="pos-mobile-only pos-more-backdrop"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setShowMoreMenu(false);
+          }}
+        >
+          <section className="pos-more-sheet" role="dialog" aria-modal="true" aria-label="Thêm chức năng">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-300" />
+            <h2 className="mb-3 text-lg font-bold text-[var(--text)]">Thêm chức năng</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={attentionSoundEnabled} onClick={toggleAttentionSound}>
+                <Bell />Âm báo {attentionSoundEnabled ? 'Bật' : 'Tắt'}
+              </button>
+              <button type="button" onClick={() => { setShowShiftModal(true); setShowMoreMenu(false); }}><Briefcase />Kết ca</button>
+              <button type="button" onClick={() => { setShowMenuModal(true); setShowMoreMenu(false); }}><Utensils />Thực đơn</button>
+              <button type="button" onClick={() => { setHubInitialTab('promotions'); setShowHubModal(true); setShowMoreMenu(false); }}><LayoutGrid />Quản trị & Kho</button>
+              <button type="button" onClick={() => { setShowQRPrintModal(true); setShowMoreMenu(false); }}><Printer />In QR</button>
+              <button type="button" onClick={() => { setShowSettingsModal(true); setShowMoreMenu(false); }}><Settings />Cài đặt</button>
+              <button type="button" onClick={() => { setHubInitialTab('audit'); setShowHubModal(true); setShowMoreMenu(false); }}><Shield />Nhật ký</button>
+              {onSwitchCustomer && (
+                <button type="button" onClick={() => { setShowMoreMenu(false); onSwitchCustomer(); }}><Users />Màn hình khách</button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {!selectedTable && <nav className="pos-mobile-nav" aria-label="Điều hướng POS">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavActive('tables');
+            document.getElementById('pos-tables')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          aria-current={mobileNavActive === 'tables' ? 'page' : undefined}
+        >
+          <span className="relative"><LayoutGrid />{statusCounts.attention > 0 && <span className="pos-nav-count">{statusCounts.attention}</span>}</span>
+          <span>Bàn</span>
+        </button>
+        <button type="button" onClick={() => { setMobileNavActive('booking'); setShowBookingModal(true); }} aria-current={mobileNavActive === 'booking' ? 'page' : undefined}>
+          <Calendar /><span>Đặt bàn</span>
+        </button>
+        <button type="button" onClick={() => { setMobileNavActive('invoices'); setShowInvoiceModal(true); }} aria-current={mobileNavActive === 'invoices' ? 'page' : undefined}>
+          <Receipt /><span>Hóa đơn</span>
+        </button>
+        <button type="button" onClick={() => { setMobileNavActive('reports'); setShowAnalyticsModal(true); }} aria-current={mobileNavActive === 'reports' ? 'page' : undefined}>
+          <BarChart3 /><span>Báo cáo</span>
+        </button>
+        <button type="button" onClick={() => setShowMoreMenu(true)} aria-expanded={showMoreMenu}>
+          <MoreHorizontal /><span>Thêm</span>
+        </button>
+      </nav>}
     </div>
   );
 };

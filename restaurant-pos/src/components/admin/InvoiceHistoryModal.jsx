@@ -3,6 +3,8 @@ import { X, Receipt, Search, Printer, RotateCcw, Lock } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
 import ManagerPinModal from './ManagerPinModal';
+import Modal from '../ui/Modal';
+import Badge from '../ui/Badge';
 
 const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
   const { invoices, refundInvoice, addToast } = useRestaurant();
@@ -21,7 +23,7 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
     const invDate = new Date(inv.createdAt).toISOString().slice(0, 10);
     const matchDate = !dateFilter || invDate === dateFilter;
     return matchQ && matchDate;
-  });
+  }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const handleRequestRefund = (invId) => {
     if (!refundReason.trim()) {
@@ -39,24 +41,15 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-dark-900 animate-scale-up" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-dark-900 text-white flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-300">
-              <Receipt className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-black text-base sm:text-lg">LỊCH SỬ HÓA ĐƠN & HOÀN TIỀN</h2>
-              <p className="text-xs text-gray-300">Tìm kiếm theo mã/bàn/ngày, in lại hóa đơn & hoàn tiền có PIN Quản lý</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Lịch sử hóa đơn & hoàn tiền"
+      description="Tìm theo mã, bàn hoặc ngày; in lại hóa đơn và hoàn tiền có PIN quản lý."
+      width="1100px"
+      className="animate-scale-up"
+    >
         {/* Search & Filter */}
         <div className="p-3.5 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center gap-2 flex-shrink-0">
           <div className="relative flex-1 min-w-[200px]">
@@ -93,7 +86,7 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
                   onClick={() => setSelectedInvoice(inv)}
                   className={`p-3 rounded-2xl border cursor-pointer transition-all ${
                     selectedInvoice?.id === inv.id
-                      ? 'border-blue-500 bg-blue-50/70'
+                      ? 'border-orange-500 bg-orange-50'
                       : inv.status === 'refunded'
                       ? 'border-red-200 bg-red-50/40'
                       : 'border-gray-200 bg-gray-50 hover:bg-white'
@@ -101,11 +94,9 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-black text-xs text-blue-700">{inv.id}</span>
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                      inv.status === 'refunded' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
-                    }`}>
+                    <Badge variant={inv.status === 'refunded' ? 'danger' : 'success'}>
                       {inv.status === 'refunded' ? 'Đã hủy / Hoàn tiền' : 'Đã thanh toán'}
-                    </span>
+                    </Badge>
                   </div>
                   <div className="flex items-center justify-between mt-1 text-xs">
                     <span className="font-bold">{inv.tableName} · {inv.cashierName}</span>
@@ -215,7 +206,7 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
             )}
           </div>
         </div>
-      </div>
+    </Modal>
 
       <ManagerPinModal
         isOpen={showPinModal}
@@ -231,7 +222,7 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
           }
         }}
       />
-    </div>
+    </>
   );
 };
 
