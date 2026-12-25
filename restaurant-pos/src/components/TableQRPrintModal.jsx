@@ -2,26 +2,12 @@ import React, { useState } from 'react';
 import { QrCode, Printer, X, Globe, Wifi, Phone, MapPin, Check, Copy, ExternalLink, Sparkles } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
-import Modal from './ui/Modal';
+import Modal, { useModalPresence } from './ui/Modal';
 import Button from './ui/Button';
 
-const TABLE_TOKENS = {
-  1: 'tok_b01_secure_a89f',
-  2: 'tok_b02_secure_c41e',
-  3: 'tok_b03_secure_f92d',
-  4: 'tok_b04_secure_e17a',
-  5: 'tok_b05_secure_7b31',
-  6: 'tok_b06_secure_d84c',
-  7: 'tok_b07_secure_39fa',
-  8: 'tok_b08_secure_62cd',
-  9: 'tok_b09_secure_a10b',
-  10: 'tok_b10_secure_f582',
-  11: 'tok_b11_secure_884e',
-  12: 'tok_b12_secure_e491',
-};
-
 const TableQRPrintModal = ({ isOpen, onClose }) => {
-  const { tables, restaurantInfo, addToast } = useRestaurant();
+  const { tables, tableSessions, restaurantInfo, addToast } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const getInitialDomain = () => {
     if (typeof window === 'undefined') return '';
     return getAppBaseUrl();
@@ -31,10 +17,15 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
   const [selectedTableId, setSelectedTableId] = useState('all'); // 'all' or table id
   const [copied, setCopied] = useState(false);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const getTableUrl = (tableId) => {
-    const token = TABLE_TOKENS[tableId] || `tok_b${tableId}_demo`;
+    const table = tables.find(item => item.id === Number(tableId));
+    const session = tableSessions.find(item => (
+      item.tableId === Number(tableId) && item.status === 'open' && item.id === table?.tableSessionId
+    ));
+    if (!session || new Date(session.expiresAt).getTime() <= Date.now()) return '';
+    const token = session.token;
     return `${domain.replace(/\/$/, '')}/?table=${tableId}&token=${token}&view=qr`;
   };
 
@@ -49,6 +40,10 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
 
   const handleCopyLink = (tableId) => {
     const url = getTableUrl(tableId);
+    if (!url) {
+      addToast(`Hãy mở Bàn ${tableId} trong POS trước khi tạo QR phiên.`, 'warning');
+      return;
+    }
     navigator.clipboard.writeText(url);
     setCopied(true);
     addToast(`📋 Đã sao chép liên kết Bàn ${tableId}!`, 'success');
@@ -149,8 +144,8 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
         <div className="p-6 bg-gray-100 print:bg-white print:p-0 print:m-0">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:grid-cols-2 print:gap-4">
             {tablesToPrint.map(table => {
-              const qrImg = getQrImgUrl(table.id);
               const tableUrl = getTableUrl(table.id);
+              const qrImg = tableUrl ? getQrImgUrl(table.id) : '';
 
               return (
                 <div
@@ -170,20 +165,28 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
 
                   {/* Ảnh QR Code */}
                   <div className="p-3 bg-white border-2 border-orange-400 rounded-2xl shadow-inner mb-3 relative group">
-                    <img
-                      src={qrImg}
-                      alt={`QR Code ${table.name}`}
-                      className="w-44 h-44 object-contain rounded-lg"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-white/90 rounded-xl transition-all print:hidden">
-                      <button
-                        onClick={() => handleCopyLink(table.id)}
-                        className="bg-dark-900 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Sao chép link
-                      </button>
-                    </div>
+                    {tableUrl ? (
+                      <>
+                        <img
+                          src={qrImg}
+                          alt={`QR Code ${table.name}`}
+                          className="w-44 h-44 object-contain rounded-lg"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-white/90 rounded-xl transition-all print:hidden">
+                          <button
+                            onClick={() => handleCopyLink(table.id)}
+                            className="bg-dark-900 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow"
+                          >
+                            <Copy className="w-3.5 h-3.5" /> Sao chép link
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="w-44 h-44 flex items-center justify-center px-4 text-xs font-bold text-amber-700">
+                        Mở bàn trong POS để tạo QR phiên đang hiệu lực.
+                      </div>
+                    )}
                   </div>
 
                   {/* Hướng dẫn khách */}

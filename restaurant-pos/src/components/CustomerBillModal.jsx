@@ -10,6 +10,7 @@ const CustomerBillModal = ({
   cart = [],
   appliedDiscount,
   activeMember,
+  settings = {},
   onClearDiscount,
   onRequestCashier,
   onOpenVietQR,
@@ -64,9 +65,10 @@ const CustomerBillModal = ({
   }
 
   const afterDiscount = Math.max(0, baseSubtotal - discountAmount);
-  const vat = Math.round(afterDiscount * 0.08);
-  const totalBeforeRounding = afterDiscount + vat;
-  const finalTotal = roundToNearestThousand(totalBeforeRounding);
+  const serviceFee = Math.round(afterDiscount * (Number(settings.serviceFeePercent) || 0) / 100);
+  const vat = Math.round((afterDiscount + serviceFee) * Number(settings.vatRate ?? 8) / 100);
+  const totalBeforeRounding = afterDiscount + serviceFee + vat;
+  const finalTotal = roundToNearestThousand(totalBeforeRounding, settings.roundingUnit);
   const roundingAdjustment = finalTotal - totalBeforeRounding;
 
   const cardBg = darkMode ? 'bg-gray-900 text-gray-100 border-gray-700' : 'bg-white text-gray-900 border-gray-100';
@@ -172,13 +174,19 @@ const CustomerBillModal = ({
                 <span>-{formatPrice(discountAmount)}</span>
               </div>
             )}
+            {serviceFee > 0 && (
+              <div className="flex justify-between">
+                <span className={textMuted}>Phí phục vụ ({settings.serviceFeePercent}%)</span>
+                <span className="font-bold">{formatPrice(serviceFee)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
-              <span className={textMuted}>{t(lang, 'vat')}</span>
+              <span className={textMuted}>{t(lang, 'vat')} ({settings.vatRate ?? 8}%)</span>
               <span className="font-bold">{formatPrice(vat)}</span>
             </div>
             {roundingAdjustment !== 0 && (
               <div className="flex justify-between">
-                <span className={textMuted}>Làm tròn đến nghìn</span>
+                <span className={textMuted}>Làm tròn đến {settings.roundingUnit ?? 1000}đ</span>
                 <span className="font-bold">{roundingAdjustment > 0 ? '+' : ''}{formatPrice(roundingAdjustment)}</span>
               </div>
             )}

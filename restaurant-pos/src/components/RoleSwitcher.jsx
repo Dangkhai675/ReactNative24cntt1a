@@ -42,9 +42,8 @@ const RoleSwitcher = ({ activeRole, onRoleChange }) => {
   const [activeTab, setActiveTab] = useState('wifi'); // 'wifi' or 'online'
   const [copied, setCopied] = useState(false);
 
-  // Link LAN IP chính xác của máy tính chạy web
-  const lanUrl = 'http://192.168.1.109:5173/?table=5&token=tok_b05_secure_7b31&view=qr';
-  const onlineUrl = `${getAppBaseUrl()}/?table=5&token=tok_b05_secure_7b31&view=qr`;
+  const lanUrl = `${typeof window === 'undefined' ? getAppBaseUrl() : window.location.origin}/?view=qr`;
+  const onlineUrl = `${getAppBaseUrl()}/?view=qr`;
 
   const currentUrl = activeTab === 'wifi' ? lanUrl : onlineUrl;
   const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(currentUrl)}&margin=10`;
@@ -138,7 +137,7 @@ const RoleSwitcher = ({ activeRole, onRoleChange }) => {
                 </div>
                 <div className="flex items-start gap-1.5">
                   <span className="font-bold text-emerald-800">✓</span>
-                  <span className="text-emerald-900">Mở Camera / Zalo quét mã để gọi món tại <strong>Bàn 05</strong>.</span>
+                  <span className="text-emerald-900">Mở Camera / Zalo quét mã, sau đó nhập mã mở bàn do nhân viên cung cấp.</span>
                 </div>
               </div>
             ) : (

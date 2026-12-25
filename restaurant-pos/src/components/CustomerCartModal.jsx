@@ -28,6 +28,10 @@ const CustomerCartModal = ({
   onSubmitOrder,
   onOpenTracking,
   onNotify,
+  currentMenuItems = [],
+  promotions = [],
+  settings = {},
+  onRefreshCartPrice,
   lang = 'vi',
   darkMode = false,
   largeText = false,
@@ -35,6 +39,13 @@ const CustomerCartModal = ({
   const [activeTab, setActiveTab] = useState('cart'); // 'cart' | 'sent'
   const [orderNote, setOrderNote] = useState('');
   const [sentConfirmation, setSentConfirmation] = useState(null);
+  const [sendConfirmationOpen, setSendConfirmationOpen] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [promotionCode, setPromotionCode] = useState('');
+  const [promotionError, setPromotionError] = useState('');
+  const [validatedPromotion, setValidatedPromotion] = useState(null);
+  const idempotencyKeyRef = useRef(null);
   const swipeStartRef = useRef({});
 
   useEffect(() => {
@@ -53,7 +64,18 @@ const CustomerCartModal = ({
 
   if (!isOpen) return null;
 
-  const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const cartSubtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discountAmount = validatedPromotion
+    ? validatedPromotion.type === 'fixed'
+      ? Math.min(cartSubtotal, Number(validatedPromotion.value) || 0)
+      : Math.round(cartSubtotal * (Number(validatedPromotion.value) || 0) / 100)
+    : 0;
+  const taxableAmount = Math.max(0, cartSubtotal - discountAmount);
+  const serviceFee = Math.round(taxableAmount * (Number(settings.serviceFeePercent) || 0) / 100);
+  const vat = Math.round((taxableAmount + serviceFee) * (Number(settings.vatRate) || 0) / 100);
+  const totalBeforeRounding = taxableAmount + serviceFee + vat;
+  const roundUnit = Math.max(1, Number(settings.roundingUnit) || 1000);
+  const cartTotal = Math.round(totalBeforeRounding / roundUnit) * roundUnit;
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   // Nhóm các món đã gửi bếp theo từng lượt (round 1, round 2...)
@@ -69,8 +91,49 @@ const CustomerCartModal = ({
     return sum + (item.price + toppingCost) * item.quantity;
   }, 0);
 
-  const handleConfirmSend = () => {
+  const changedItems = cart.map(cartItem => {
+    const menuItem = currentMenuItems.find(item => item.id === cartItem.itemId);
+    if (!menuItem || menuItem.available === false) return { ...cartItem, change: 'unavailable' };
+    if (Number(menuItem.price) !== Number(cartItem.basePrice ?? cartItem.price)) {
+      return { ...cartItem, latestPrice: menuItem.price, change: 'price' };
+    }
+    return null;
+  }).filter(Boolean);
+
+  const handleApplyPromotion = () => {
+    const code = promotionCode.trim().toUpperCase();
+    const promo = promotions.find(item => item.code.toUpperCase() === code);
+    if (!promo) {
+      setValidatedPromotion(null);
+      setPromotionError('Mã không tồn tại.');
+      return;
+    }
+    if (!promo.active || (promo.expiry && new Date(`${promo.expiry}T23:59:59`).getTime() < Date.now())) {
+      setValidatedPromotion(null);
+      setPromotionError('Mã đã hết hạn hoặc đang tạm ngưng.');
+      return;
+    }
+    if (promo.used) {
+      setValidatedPromotion(null);
+      setPromotionError('Mã này đã được sử dụng.');
+      return;
+    }
+    if (cartSubtotal < Number(promo.minOrder || 0)) {
+      setValidatedPromotion(null);
+      setPromotionError(`Đơn tối thiểu ${formatPrice(promo.minOrder)} để dùng mã này.`);
+      return;
+    }
+    setValidatedPromotion(promo);
+    setPromotionError('');
+  };
+
+  const handleConfirmSend = async () => {
     if (cart.length === 0) return;
+    if (orderNote.length > Number(settings.maxNoteLength || 200)) {
+      setSendError(`Ghi chú tối đa ${settings.maxNoteLength || 200} ký tự.`);
+      setSendConfirmationOpen(true);
+      return;
+    }
     if (orderMode !== 'dinein') {
       if (!deliveryInfo.name?.trim() || !deliveryInfo.phone?.trim()) {
         onNotify?.('Vui lòng nhập Họ tên và Số điện thoại người nhận!', 'error');
@@ -81,10 +144,31 @@ const CustomerCartModal = ({
         return;
       }
     }
-    const receipt = onSubmitOrder({ orderNote, orderMode, deliveryInfo });
-    if (receipt) {
-      setOrderNote('');
-      setSentConfirmation(receipt);
+    if (!sendConfirmationOpen) {
+      setSendConfirmationOpen(true);
+      return;
+    }
+    if (changedItems.length > 0) {
+      setSendError('Hãy bỏ món hết hoặc chấp nhận giá mới trước khi gửi.');
+      return;
+    }
+    setSendError('');
+    setIsSending(true);
+    const idempotencyKey = idempotencyKeyRef.current
+      || (globalThis.crypto?.randomUUID?.() ?? `order-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    idempotencyKeyRef.current = idempotencyKey;
+    try {
+      const receipt = await onSubmitOrder({ orderNote, orderMode, deliveryInfo, idempotencyKey });
+      if (receipt) {
+        setOrderNote('');
+        setSendConfirmationOpen(false);
+        idempotencyKeyRef.current = null;
+        setSentConfirmation(receipt);
+      }
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : 'Không gửi được đơn. Vui lòng thử lại.');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -389,10 +473,39 @@ const CustomerCartModal = ({
                         type="text"
                         value={orderNote}
                         onChange={e => setOrderNote(e.target.value)}
+                        maxLength={Number(settings.maxNoteLength) || 200}
                         placeholder={t(lang, 'commonNotePlaceholder')}
                         className={`w-full px-3 py-2.5 rounded-xl border text-base outline-none focus:border-orange-500 ${darkMode ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
                       />
+                      <p className={`mt-1 text-right text-[10px] ${textMuted}`}>{orderNote.length}/{Number(settings.maxNoteLength) || 200}</p>
                     </div>
+                    <div className={`rounded-xl border p-3 space-y-2 ${subCardBg}`}>
+                      <div className="flex gap-2">
+                        <input value={promotionCode} onChange={event => setPromotionCode(event.target.value)}
+                          placeholder="Mã giảm giá" className={`min-h-11 flex-1 rounded-lg border px-3 text-sm ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`} />
+                        <button type="button" onClick={handleApplyPromotion} className="min-h-11 rounded-lg bg-gray-900 px-3 text-xs font-bold text-white">Áp dụng</button>
+                      </div>
+                      {promotionError && <p className="text-xs font-semibold text-red-500">{promotionError}</p>}
+                    </div>
+                    {sendConfirmationOpen && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                        <p className="font-black">Xác nhận gửi {cartCount} món xuống bếp?</p>
+                        {changedItems.map(item => (
+                          <div key={item.cartId} className="flex items-center justify-between gap-2">
+                            <span>{item.name}: {item.change === 'unavailable' ? 'vừa hết món' : `giá mới ${formatPrice(item.latestPrice)}`}</span>
+                            <button type="button" onClick={() => item.change === 'unavailable'
+                              ? onUpdateCartItem(item.cartId, 0)
+                              : onRefreshCartPrice?.(item.cartId)}
+                              className="min-h-11 flex-shrink-0 rounded-lg border border-amber-300 bg-white px-2 font-bold">
+                              {item.change === 'unavailable' ? 'Bỏ món' : 'Chấp nhận giá'}
+                            </button>
+                          </div>
+                        ))}
+                        {sendError && <p className="font-bold text-red-700">{sendError}</p>}
+                        <button type="button" onClick={() => { setSendConfirmationOpen(false); setSendError(''); }}
+                          className="min-h-10 w-full rounded-lg border border-amber-300 font-bold">Quay lại giỏ</button>
+                      </div>
+                    )}
                   </>
                 )
               ) : (
@@ -475,17 +588,26 @@ const CustomerCartModal = ({
             {activeTab === 'cart' && cart.length > 0 && (
               <div className={`p-4 border-t ${darkMode ? 'border-gray-800 bg-gray-900' : 'border-gray-100 bg-white'} space-y-2.5 flex-shrink-0`}>
                 <div className="flex items-center justify-between">
-                  <span className={`text-xs font-bold ${textMuted}`}>Tổng giỏ hàng mới ({cartCount} món):</span>
+                  <span className={`text-xs font-bold ${textMuted}`}>Tổng cộng ({cartCount} món):</span>
                   <span className="font-black text-lg text-orange-500">{formatPrice(cartTotal)}</span>
+                </div>
+                <div className={`space-y-1 border-t pt-2 text-xs ${darkMode ? 'border-gray-700' : 'border-gray-100'}`}>
+                  <div className="flex justify-between"><span>Tạm tính</span><span>{formatPrice(cartSubtotal)}</span></div>
+                  {discountAmount > 0 && <div className="flex justify-between text-emerald-600"><span>Giảm giá</span><span>-{formatPrice(discountAmount)}</span></div>}
+                  {serviceFee > 0 && <div className="flex justify-between"><span>Phí phục vụ ({settings.serviceFeePercent}%)</span><span>{formatPrice(serviceFee)}</span></div>}
+                  <div className="flex justify-between"><span>VAT ({settings.vatRate ?? 8}%)</span><span>{formatPrice(vat)}</span></div>
+                  {cartTotal !== totalBeforeRounding && <div className="flex justify-between"><span>Làm tròn ({roundUnit}đ)</span><span>{formatPrice(cartTotal - totalBeforeRounding)}</span></div>}
                 </div>
                 <button
                   type="button"
                   onClick={handleConfirmSend}
-                  className="w-full min-h-11 py-3.5 rounded-2xl bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] font-black text-sm shadow-sm flex items-center justify-center gap-2 btn-press"
+                  disabled={isSending}
+                  className="w-full min-h-11 py-3.5 rounded-2xl bg-[var(--brand)] hover:bg-[#D84F08] disabled:opacity-60 text-[#1F1B16] font-black text-sm shadow-sm flex items-center justify-center gap-2 btn-press"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{t(lang, 'sendToKitchen')} · {formatPrice(cartTotal)}</span>
+                  <span>{isSending ? 'Đang gửi...' : sendConfirmationOpen ? 'Xác nhận gửi bếp' : `${t(lang, 'sendToKitchen')} · ${formatPrice(cartTotal)}`}</span>
                 </button>
+                {sendError && !sendConfirmationOpen && <p role="alert" className="text-xs font-bold text-red-600">{sendError}</p>}
               </div>
             )}
           </>

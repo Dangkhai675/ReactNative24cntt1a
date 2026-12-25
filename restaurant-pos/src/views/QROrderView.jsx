@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useMemo, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import {
   Search, ShoppingCart, Bell, CreditCard, Star, Plus, Minus, X, ChevronUp,
   Clock, CheckCircle, ChefHat, Utensils, Shield, QrCode, Users, Sparkles,
@@ -7,6 +7,7 @@ import {
   Receipt, Crown, Moon, Sun, Globe, ShoppingBag, Bike
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
+import { api } from '../services/api';
 import { MENU_CATEGORIES, MENU_LABELS, formatPrice } from '../data/mockData';
 import { LANGUAGES, CATEGORY_LABELS_I18N, MENU_TAG_I18N, ALLERGEN_LABELS_I18N, t } from '../data/i18n';
 import VietQRPaymentModal from '../components/VietQRPaymentModal';
@@ -20,14 +21,71 @@ import Modal from '../components/ui/Modal';
 const AIRecommender = lazy(() => import('../components/AIRecommender'));
 const SpinWheel = lazy(() => import('../components/SpinWheel'));
 
-// Mock Token Bàn ăn bảo mật (tránh sửa URL gian lận)
-const TABLE_TOKENS = {
-  'TOKEN-TBL01-FL01': { id: 1, name: 'Bàn 01', floor: 'Tầng 1', area: 'Trong nhà', capacity: 2 },
-  'TOKEN-TBL02-FL01': { id: 2, name: 'Bàn 02', floor: 'Tầng 1', area: 'Trong nhà', capacity: 4 },
-  'TOKEN-TBL03-FL01': { id: 3, name: 'Bàn 03', floor: 'Tầng 1', area: 'Trong nhà', capacity: 4 },
-  'TOKEN-TBL05-FL02': { id: 5, name: 'Bàn 05 (VIP)', floor: 'Tầng 2', area: 'Phòng VIP', capacity: 8 },
-  'TOKEN-TBL07-GRD':  { id: 7, name: 'Bàn 07', floor: 'Sân vườn', area: 'Ngoài trời', capacity: 4 },
-  'TOKEN-TBL08-GRD':  { id: 8, name: 'Bàn 08', floor: 'Sân vườn', area: 'Ngoài trời', capacity: 4 },
+const MenuImage = ({
+  src,
+  alt,
+  className = '',
+  containerClassName = '',
+  width = 96,
+  height = 96,
+  loading = 'lazy',
+}) => {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <span className={`menu-image relative block overflow-hidden ${containerClassName}`} style={{ width, height }}>
+      {!loaded && (
+        <span className={`menu-image__skeleton absolute inset-0 ${failed ? 'menu-image__skeleton--failed' : ''}`} aria-hidden="true">
+          {failed && <span className="flex h-full items-center justify-center text-2xl opacity-50">🍽️</span>}
+        </span>
+      )}
+      {!failed && (
+        <img
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          loading={loading}
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`${className} transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+        />
+      )}
+    </span>
+  );
+};
+
+const useAnimatedNumber = value => {
+  const [displayValue, setDisplayValue] = useState(value);
+  const previousValueRef = useRef(value);
+
+  useEffect(() => {
+    const startValue = previousValueRef.current;
+    previousValueRef.current = value;
+    const reducedMotion = document.documentElement.classList.contains('reduce-motion')
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || startValue === value) {
+      setDisplayValue(value);
+      return undefined;
+    }
+
+    const startedAt = performance.now();
+    let frame = null;
+    const tick = now => {
+      const progress = Math.min(1, (now - startedAt) / 300);
+      const eased = 1 - ((1 - progress) ** 3);
+      setDisplayValue(Math.round(startValue + (value - startValue) * eased));
+      if (progress < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, [value]);
+
+  return displayValue;
 };
 
 // ============= PROMOTION CAROUSEL HERO BANNERS =============
@@ -72,7 +130,7 @@ const HERO_BANNERS = [
 ];
 
 // ============= ITEM CUSTOMIZATION MODAL (MODIFIERS / TOPPINGS / ALLERGENS) =============
-const ItemModal = ({ item, onClose, onAdd, lang = 'vi', darkMode = false, largeText = false }) => {
+const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false, largeText = false }) => {
   const [selectedSize, setSelectedSize] = useState(item.sizes?.[0] || 'Vừa (M)');
   const [selectedToppings, setSelectedToppings] = useState([]);
   const [sugarLevel, setSugarLevel] = useState('100%');
@@ -120,7 +178,7 @@ const ItemModal = ({ item, onClose, onAdd, lang = 'vi', darkMode = false, largeT
 
   return (
     <Modal
-      isOpen
+      isOpen={isOpen}
       onClose={onClose}
       title={item.name}
       description={item.description}
@@ -142,7 +200,7 @@ const ItemModal = ({ item, onClose, onAdd, lang = 'vi', darkMode = false, largeT
         </div>
       )}
     >
-      <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="mb-4 h-24 w-24 rounded-xl object-cover" />
+      <MenuImage src={item.image} alt={item.name} containerClassName="mb-4 rounded-xl" className="h-full w-full object-cover" />
       <div className="space-y-4">
           {/* Cảnh báo dị ứng & dinh dưỡng */}
           {(item.allergens?.length > 0 || item.calories) && (
@@ -404,14 +462,17 @@ const QROrderView = () => {
     cart,
     activeTable,
     setActiveTable,
+    tableSessions,
+    validateTableAccess,
+    enterTableByOpenCode,
     requestAttention,
     tables,
     menuItems,
     addToast,
     addToCart,
     updateCartItem,
+    refreshCartPrice,
     clearCart,
-    submitOrder,
     customerPrefs,
     setCustomerLang,
     toggleCustomerDarkMode,
@@ -425,13 +486,16 @@ const QROrderView = () => {
     registerMember,
     submitPrivateReview,
     takeawayOrders,
+    settings,
+    promotions,
   } = useRestaurant();
 
   const { lang, darkMode, largeText } = customerPrefs || { lang: 'vi', darkMode: false, largeText: false };
 
   // 1. Định danh bàn qua QR Token hoặc URL ?table=
-  const [qrToken, setQrToken] = useState('TOKEN-TBL05-FL02');
-  const [currentTableInfo, setCurrentTableInfo] = useState(TABLE_TOKENS['TOKEN-TBL05-FL02']);
+  const [openCodeInput, setOpenCodeInput] = useState('');
+  const [manualTableAccess, setManualTableAccess] = useState(false);
+  const [accessMessage, setAccessMessage] = useState('');
   const [orderMode, setOrderMode] = useState('dinein'); // 'dinein' | 'takeaway' | 'delivery'
   const [deliveryInfo, setDeliveryInfo] = useState({ name: '', phone: '', address: '', pickupTime: 'Ngay khi xong (15-20p)' });
 
@@ -446,9 +510,13 @@ const QROrderView = () => {
 
   // 3. Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(debouncedSearchQuery);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedLabel, setSelectedLabel] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
+  const [itemModalOpen, setItemModalOpen] = useState(false);
+  const itemModalCloseTimerRef = useRef(null);
   const categoryStripRef = useRef(null);
 
   // 4. Modals State
@@ -464,25 +532,29 @@ const QROrderView = () => {
   const [showAI, setShowAI] = useState(false);
   const [showSpin, setShowSpin] = useState(false);
   const [bannerIndex, setBannerIndex] = useState(0);
+  const [bannerPaused, setBannerPaused] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const scrollFrameRef = useRef(null);
+  const bannerPointerStartRef = useRef(null);
 
-  // Đồng bộ tham số ?table= từ QR Code trên URL
+  useEffect(() => () => {
+    if (itemModalCloseTimerRef.current !== null) {
+      window.clearTimeout(itemModalCloseTimerRef.current);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearchQuery(searchQuery), 200);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Read only the table identifier here; its session token is validated before ordering.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const tblParam = Number(params.get('table'));
-    if (tblParam >= 1 && tblParam <= 12) {
+    if (Number.isInteger(tblParam) && tblParam > 0) {
       setActiveTable(tblParam);
-      const found = tables.find(tb => tb.id === tblParam);
-      if (found) {
-        setCurrentTableInfo({
-          id: found.id,
-          name: found.name,
-          floor: found.area === 'vip' ? 'Tầng 2' : 'Tầng 1',
-          area: found.area === 'vip' ? 'Phòng VIP' : found.area === 'garden' ? 'Sân vườn' : 'Trong nhà',
-          capacity: found.capacity,
-        });
-      }
     }
   }, []);
 
@@ -497,20 +569,39 @@ const QROrderView = () => {
   // Lắng nghe sự kiện cuộn trang để tự động thu nhỏ banner phía trên
   useEffect(() => {
     const handleScroll = () => {
-      const scrollPos = window.scrollY || document.documentElement.scrollTop;
-      setIsScrolled(scrollPos > 35);
+      if (scrollFrameRef.current !== null) return;
+      scrollFrameRef.current = window.requestAnimationFrame(() => {
+        const scrollPos = window.scrollY || document.documentElement.scrollTop;
+        setIsScrolled(scrollPos > 35);
+        scrollFrameRef.current = null;
+      });
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
+    };
   }, []);
 
-  // Auto-play banner carousel
+  // Pause automatic rotation while the page is hidden or the visitor interacts with the carousel.
   useEffect(() => {
-    const timer = setInterval(() => {
-      setBannerIndex(prev => (prev + 1) % HERO_BANNERS.length);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, []);
+    let timer = null;
+    const syncTimer = () => {
+      if (timer) window.clearInterval(timer);
+      timer = null;
+      if (!bannerPaused && document.visibilityState === 'visible') {
+        timer = window.setInterval(() => {
+          setBannerIndex(prev => (prev + 1) % HERO_BANNERS.length);
+        }, 4500);
+      }
+    };
+    syncTimer();
+    document.addEventListener('visibilitychange', syncTimer);
+    return () => {
+      if (timer) window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+    };
+  }, [bannerPaused]);
 
   const handleBannerAction = (banner) => {
     if (banner.type === 'coupon') {
@@ -524,15 +615,43 @@ const QROrderView = () => {
     }
   };
 
-  // Đồng bộ số bàn từ token nếu chưa set qua URL
-  useEffect(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('table')) return;
-    if (TABLE_TOKENS[qrToken]) {
-      const info = TABLE_TOKENS[qrToken];
-      setCurrentTableInfo(info);
-      setActiveTable(info.id);
+  const handleBannerPointerDown = event => {
+    if (event.pointerType === 'mouse') return;
+    setBannerPaused(true);
+    bannerPointerStartRef.current = { x: event.clientX, y: event.clientY };
+  };
+
+  const handleBannerPointerUp = event => {
+    const start = bannerPointerStartRef.current;
+    bannerPointerStartRef.current = null;
+    if (!start) return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+    setBannerIndex(index => (index + (deltaX < 0 ? 1 : HERO_BANNERS.length - 1)) % HERO_BANNERS.length);
+  };
+
+  const openItemModal = item => {
+    if (itemModalCloseTimerRef.current !== null) {
+      window.clearTimeout(itemModalCloseTimerRef.current);
+      itemModalCloseTimerRef.current = null;
     }
-  }, [qrToken]);
+    setSelectedItem(item);
+    setItemModalOpen(true);
+  };
+
+  const closeItemModal = () => {
+    setItemModalOpen(false);
+    if (itemModalCloseTimerRef.current !== null) {
+      window.clearTimeout(itemModalCloseTimerRef.current);
+    }
+    const reducedMotion = document.documentElement.classList.contains('reduce-motion')
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    itemModalCloseTimerRef.current = window.setTimeout(() => {
+      setSelectedItem(null);
+      itemModalCloseTimerRef.current = null;
+    }, reducedMotion ? 80 : 180);
+  };
 
   // Giả lập Real-time Collaborative Cart (Bạn cùng bàn vừa thêm món)
   useEffect(() => {
@@ -549,18 +668,36 @@ const QROrderView = () => {
 
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const displayedCartTotal = useAnimatedNumber(cartTotal);
+  const params = new URLSearchParams(window.location.search);
+  const routeTableId = Number(params.get('table')) || activeTable;
+  const routeToken = params.get('token') || '';
+  const routeAccess = params.has('table') ? validateTableAccess(routeTableId, routeToken) : null;
+  const manualSession = tableSessions.find(session => (
+    session.tableId === routeTableId
+    && session.status === 'open'
+    && tables.find(table => table.id === routeTableId)?.tableSessionId === session.id
+    && new Date(session.expiresAt).getTime() > Date.now()
+  ));
+  const hasTableAccess = Boolean(routeAccess?.valid || (manualTableAccess && manualSession));
+  const currentTableData = tables.find(t => t.id === (routeAccess?.valid ? routeTableId : activeTable));
+  const currentTableInfo = currentTableData ? {
+    name: currentTableData.name,
+    floor: currentTableData.area === 'vip' ? 'Tầng 2' : 'Tầng 1',
+    area: currentTableData.area === 'vip' ? 'Phòng VIP' : currentTableData.area === 'garden' ? 'Sân vườn' : 'Trong nhà',
+  } : null;
 
   const itemsPool = menuItems;
 
   const filteredItems = useMemo(() => {
     return itemsPool.filter(item => {
-      const matchSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          item.description?.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchSearch = item.name.toLowerCase().includes(deferredSearchQuery.toLowerCase()) ||
+                          item.description?.toLowerCase().includes(deferredSearchQuery.toLowerCase());
       const matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
       const matchLabel = !selectedLabel || item.labels?.includes(selectedLabel);
       return matchSearch && matchCategory && matchLabel;
     });
-  }, [itemsPool, searchQuery, selectedCategory, selectedLabel]);
+  }, [itemsPool, deferredSearchQuery, selectedCategory, selectedLabel]);
 
   // Xử lý gọi phục vụ nhanh
   const handleQuickService = (serviceName) => {
@@ -570,12 +707,68 @@ const QROrderView = () => {
 
   const handleAddToCartWithUser = (itemData) => {
     addToCart({ ...itemData, added_by: currentUser });
-    setSelectedItem(null);
+    closeItemModal();
     addToast(`✅ Đã thêm ${itemData.name} vào giỏ (${currentUser} chọn)!`, 'success');
   };
 
-  const currentTableData = tables.find(t => t.id === activeTable);
   const sentOrdersCount = (currentTableData?.currentOrder || []).length;
+
+  if (!hasTableAccess) {
+    const tableLabel = tables.find(table => table.id === routeTableId)?.name || `Bàn ${routeTableId}`;
+    const message = accessMessage || routeAccess?.reason || (params.has('table')
+      ? 'Bàn chưa mở hoặc mã QR không hợp lệ.'
+      : 'Quét mã QR bàn hoặc nhập mã mở bàn 4 số do nhân viên cung cấp.');
+    return (
+      <div className="min-h-[65vh] flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md rounded-3xl border border-orange-100 bg-white p-6 text-center shadow-lg">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-3xl">🍴</div>
+          <h1 className="text-xl font-black text-gray-900">{params.has('table') ? `${tableLabel} chưa thể gọi món` : 'Bàn chưa mở'}</h1>
+          <p className="mt-2 text-sm text-gray-600">{message} Vui lòng gọi nhân viên hoặc nhập mã mở bàn 4 số.</p>
+          <form className="mt-5 space-y-3" onSubmit={event => {
+            event.preventDefault();
+            if (enterTableByOpenCode(routeTableId, openCodeInput)) {
+              setActiveTable(routeTableId);
+              setManualTableAccess(true);
+              setAccessMessage('');
+            } else {
+              setAccessMessage('Mã mở bàn không đúng hoặc phiên bàn đã đóng. Vui lòng kiểm tra với nhân viên.');
+            }
+          }}>
+            <label className="block text-left text-xs font-bold text-gray-600">
+              Mã mở bàn
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={4}
+                value={openCodeInput}
+                onChange={event => setOpenCodeInput(event.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Nhập 4 chữ số"
+                className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-3 text-center text-2xl font-black tracking-[0.4em] text-gray-900"
+              />
+            </label>
+            <button type="submit" disabled={openCodeInput.length !== 4} className="min-h-11 w-full rounded-xl bg-[#E8590C] px-4 font-black text-white disabled:opacity-50">
+              Xác nhận mã mở bàn
+            </button>
+          </form>
+          <button type="button" onClick={() => {
+            const nextParams = new URLSearchParams(window.location.search);
+            nextParams.delete('table');
+            nextParams.delete('token');
+            const query = nextParams.toString();
+            window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+            setActiveTable(5);
+            setManualTableAccess(false);
+            setOpenCodeInput('');
+            setAccessMessage('');
+          }} className="mt-4 min-h-11 rounded-xl border border-gray-200 px-4 text-sm font-bold text-gray-600">
+            Không phải bàn của tôi
+          </button>
+          <p className="mt-3 text-[11px] text-gray-400">Nếu mở bằng trình duyệt trong Zalo/Facebook, hãy giữ trang này và nhờ nhân viên đọc mã bàn.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`max-w-md mx-auto min-h-screen flex flex-col relative shadow-xl border transition-colors duration-300 ${
@@ -732,9 +925,8 @@ const QROrderView = () => {
           </div>
 
           {/* Chọn Hình thức: Tại bàn / Mang về / Giao hàng & Nhóm gọi món (Tự thu gọn khi lướt) */}
-          <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
-            isScrolled ? 'max-h-0 opacity-0 mt-0 py-0' : 'max-h-40 opacity-100 mt-2.5 space-y-2'
-          }`}>
+          <div inert={isScrolled} aria-hidden={isScrolled} className={`customer-collapse ${isScrolled ? 'is-collapsed' : ''}`}>
+            <div className="customer-collapse__inner mt-2.5 space-y-2">
             {/* Chuyển luồng Tại bàn / Mang về / Giao hàng */}
             <div className="grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-orange-200">
               {[
@@ -791,24 +983,26 @@ const QROrderView = () => {
                 </button>
               </div>
             )}
+            </div>
           </div>
         </div>
 
         {/* ================= HERO PROMOTION CAROUSEL BANNER: TỰ ĐỘNG THU NHỎ VỀ PHÍA TRÊN KHI LƯỚT XUỐNG ================= */}
-        <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
-          isScrolled ? 'max-h-0 opacity-0 py-0 my-0' : 'max-h-72 opacity-100 px-3 pt-3 pb-1 bg-gradient-to-b from-orange-50/70 to-white'
-        }`}>
+        <div inert={isScrolled} aria-hidden={isScrolled} className={`customer-collapse ${isScrolled ? 'is-collapsed' : ''}`}>
+          <div className="customer-collapse__inner px-3 pt-3 pb-1 bg-gradient-to-b from-orange-50/70 to-white">
           <div className="relative rounded-3xl overflow-hidden shadow-lg shadow-orange-500/10 border border-orange-100 transition-all">
             {/* Slide Content */}
             <div
-              className={`p-4 text-white bg-gradient-to-r ${HERO_BANNERS[bannerIndex].bgGradient} relative overflow-hidden flex flex-col justify-between min-h-[142px] cursor-pointer`}
+              key={bannerIndex}
+              className={`motion-slide-in p-4 text-white bg-gradient-to-r ${HERO_BANNERS[bannerIndex].bgGradient} relative overflow-hidden flex flex-col justify-between min-h-[142px] cursor-pointer`}
+              onPointerDown={handleBannerPointerDown}
+              onPointerUp={handleBannerPointerUp}
+              onPointerCancel={() => { bannerPointerStartRef.current = null; }}
+              style={{ touchAction: 'pan-y' }}
               onClick={() => handleBannerAction(HERO_BANNERS[bannerIndex])}
             >
-              {/* Animated Light Shimmer Effect */}
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 animate-pulse pointer-events-none" />
-              
-              {/* Floating Background Icon */}
-              <div className="absolute -right-2 -bottom-2 text-6xl opacity-20 pointer-events-none select-none animate-float">
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -skew-x-12 pointer-events-none" />
+              <div className="absolute -right-2 -bottom-2 text-6xl opacity-20 pointer-events-none select-none">
                 {HERO_BANNERS[bannerIndex].icon}
               </div>
 
@@ -855,10 +1049,11 @@ const QROrderView = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        setBannerPaused(true);
                         setBannerIndex(idx);
                       }}
-                      className={`h-1.5 rounded-full transition-all ${
-                        bannerIndex === idx ? 'w-5 bg-white shadow' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                      className={`h-1.5 w-5 rounded-full transition-transform duration-200 ${
+                        bannerIndex === idx ? 'scale-x-100 bg-white' : 'scale-x-[0.3] bg-white/40 hover:bg-white/70'
                       }`}
                     />
                   ))}
@@ -866,12 +1061,12 @@ const QROrderView = () => {
               </div>
             </div>
           </div>
+          </div>
         </div>
 
         {/* Quick Discovery Pills: Tự động thu gọn khi cuộn xuống */}
-        <div inert={isScrolled} aria-hidden={isScrolled} className={`transition-all duration-300 ease-in-out overflow-hidden ${
-          isScrolled ? 'max-h-0 opacity-0 py-0' : 'max-h-16 opacity-100 px-3 pb-2 pt-1 flex items-center gap-1.5 overflow-x-auto scrollbar-none'
-        }`}>
+        <div inert={isScrolled} aria-hidden={isScrolled} className={`customer-collapse ${isScrolled ? 'is-collapsed' : ''}`}>
+          <div className="customer-collapse__inner px-3 pb-2 pt-1 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setShowAI(true)}
@@ -902,6 +1097,7 @@ const QROrderView = () => {
             <span>🏷️</span>
             <span>{t(lang, 'discountCode')} <b>VIP20</b></span>
           </button>
+          </div>
         </div>
 
         {/* Real-time Group Notification Banner */}
@@ -986,20 +1182,26 @@ const QROrderView = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3">
-            {filteredItems.map(item => {
+            {filteredItems.map((item, index) => {
               const isAvailable = item.available !== false;
               return (
                 <div
                   key={item.id}
-                  onClick={() => isAvailable && setSelectedItem(item)}
-                  className={`min-w-0 rounded-2xl border overflow-hidden shadow-sm flex flex-row transition-all ${
+                  onClick={() => isAvailable && openItemModal(item)}
+                  className={`min-w-0 rounded-2xl border overflow-hidden shadow-sm flex flex-row transition-transform ${
                     darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-100'
                   } ${
-                    isAvailable ? 'card-hover cursor-pointer' : 'opacity-50 grayscale cursor-not-allowed'
+                    isAvailable ? `card-hover cursor-pointer ${index < 8 ? 'motion-slide-up' : ''}` : 'opacity-50 grayscale cursor-not-allowed'
                   }`}
+                  style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
                 >
                   <div className="relative h-24 w-24 flex-shrink-0 overflow-hidden">
-                    <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    <MenuImage
+                      src={item.image}
+                      alt={item.name}
+                      className="h-full w-full object-cover"
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                    />
                     {!isAvailable && (
                       <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                         <span className="bg-red-600 text-white text-xs font-black px-2 py-0.5 rounded-full uppercase">
@@ -1070,7 +1272,7 @@ const QROrderView = () => {
                         disabled={!isAvailable}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (isAvailable) setSelectedItem(item);
+                          if (isAvailable) openItemModal(item);
                         }}
                         className="h-11 w-11 min-w-[44px] flex-none rounded-full bg-[var(--brand)] hover:bg-[#D84F08] disabled:bg-gray-300 text-[#1F1B16] flex items-center justify-center font-bold text-xl shadow-sm btn-press"
                       >
@@ -1110,17 +1312,18 @@ const QROrderView = () => {
           </button>
 
           {cartCount > 0 && <button
+            key={cartCount}
             onClick={() => setShowCart(true)}
-            className="min-h-11 flex items-center gap-2 bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] px-3 rounded-full transition-all btn-press shadow-sm flex-1 justify-between animate-cart-bounce"
+            className="min-h-11 flex items-center gap-2 bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] px-3 rounded-full btn-press shadow-sm flex-1 justify-between motion-bump"
             aria-label={`${t(lang, 'viewCart')}: ${formatPrice(cartTotal)}`}
           >
             <div className="flex items-center gap-1.5">
               <div className="bg-white text-[#8A3100] w-6 h-6 rounded-full flex items-center justify-center font-black text-xs">
-                {cartCount}
+                <span key={cartCount} className="motion-bump">{cartCount}</span>
               </div>
               <span className="font-bold text-sm">{t(lang, 'viewCart')}</span>
             </div>
-            <span className="font-bold text-sm tracking-wide tabular-nums">{formatPrice(cartTotal)} ›</span>
+            <span className="font-bold text-sm tracking-wide tabular-nums">{formatPrice(displayedCartTotal)} ›</span>
           </button>}
         </div>
       </div>
@@ -1129,8 +1332,10 @@ const QROrderView = () => {
       {/* 1. Item Customization Modal */}
       {selectedItem && (
         <ItemModal
+          key={selectedItem.id}
           item={selectedItem}
-          onClose={() => setSelectedItem(null)}
+          isOpen={itemModalOpen}
+          onClose={closeItemModal}
           onAdd={handleAddToCartWithUser}
           lang={lang}
           darkMode={darkMode}
@@ -1151,7 +1356,18 @@ const QROrderView = () => {
         tableName={currentTableInfo?.name || `Bàn ${activeTable}`}
         onUpdateCartItem={updateCartItem}
         onClearCart={clearCart}
-        onSubmitOrder={submitOrder}
+        onSubmitOrder={payload => {
+          const currentAccess = validateTableAccess(routeTableId, routeToken);
+          const codeAccess = manualTableAccess && manualSession && new Date(manualSession.expiresAt).getTime() > Date.now();
+          if (!currentAccess.valid && !codeAccess) {
+            throw new Error(currentAccess.reason || 'Phiên bàn đã kết thúc. Vui lòng gọi nhân viên.');
+          }
+          return api.createOrder(payload);
+        }}
+        onRefreshCartPrice={refreshCartPrice}
+        currentMenuItems={menuItems}
+        promotions={promotions}
+        settings={settings}
         onOpenTracking={() => setShowTrackingModal(true)}
         onNotify={addToast}
         lang={lang}
@@ -1167,6 +1383,7 @@ const QROrderView = () => {
         cart={cart}
         appliedDiscount={appliedDiscount}
         activeMember={activeMember}
+        settings={settings}
         onClearDiscount={() => setAppliedDiscount(null)}
         onRequestCashier={() => requestAttention(activeTable, 'payment')}
         onOpenVietQR={(amt) => {

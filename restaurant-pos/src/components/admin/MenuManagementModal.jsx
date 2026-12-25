@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, Plus, Edit3, Trash2, Search, Lock, Utensils, ToggleLeft, ToggleRight } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { MENU_CATEGORIES, formatPrice } from '../../data/mockData';
-import Modal from '../ui/Modal';
+import Modal, { useModalPresence } from '../ui/Modal';
 import Tabs from '../ui/Tabs';
 
 const EMPTY_FORM = {
@@ -19,13 +19,14 @@ const EMPTY_FORM = {
 
 const MenuManagementModal = ({ isOpen, onClose, isManager }) => {
   const { menuItems, addMenuItem, updateMenuItem, deleteMenuItem, toggleSoldOut } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const filtered = menuItems.filter(it => {
     const matchCat = catFilter === 'all' || it.category === catFilter;

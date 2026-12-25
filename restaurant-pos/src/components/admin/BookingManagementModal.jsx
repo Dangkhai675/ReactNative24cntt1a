@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import { X, Calendar, QrCode, CheckCircle, XCircle, AlertTriangle, Search, Clock } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
-import Modal from '../ui/Modal';
+import Modal, { useModalPresence } from '../ui/Modal';
 
 const BookingManagementModal = ({ isOpen, onClose }) => {
   const { bookings, tables, approveBooking, cancelBooking, checkInBooking } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [checkInCode, setCheckInCode] = useState('');
   const [fallbackTableId, setFallbackTableId] = useState(1);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
   const today = new Date().toLocaleDateString('sv-SE');

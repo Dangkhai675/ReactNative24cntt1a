@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { CheckCircle, AlertTriangle, Info, X, Bell } from 'lucide-react';
 
@@ -20,10 +20,16 @@ export const ToastContainer = () => {
   const { toasts, dismissToast } = useRestaurant();
 
   return (
-    <div className="fixed top-20 right-4 z-[9999] flex flex-col gap-3 pointer-events-none" style={{ maxWidth: 360 }}>
+    <div
+      className="toast-container fixed top-20 right-4 z-[9999] flex flex-col gap-3 pointer-events-none"
+      style={{ maxWidth: 360 }}
+      aria-live="polite"
+      aria-relevant="additions text"
+    >
       {toasts.map(toast => (
         <div
           key={toast.id}
+          role="status"
           className={`
             pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-2xl border
             glass-dark text-white shadow-2xl
@@ -35,8 +41,10 @@ export const ToastContainer = () => {
           <span className="mt-0.5 flex-shrink-0">{TOAST_ICONS[toast.type] || TOAST_ICONS.info}</span>
           <span className="text-sm font-medium leading-snug flex-1">{toast.message}</span>
           <button
+            type="button"
             onClick={() => dismissToast(toast.id)}
             className="mt-0.5 flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+            aria-label="Đóng thông báo"
           >
             <X className="w-4 h-4" />
           </button>

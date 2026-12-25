@@ -121,9 +121,7 @@ const BookingView = () => {
       return;
     }
 
-    const bkgCode = 'VN-' + Math.floor(100000 + Math.random() * 900000);
     const newBooking = {
-      code: bkgCode,
       name: customerName,
       phone,
       email,
@@ -140,8 +138,8 @@ const BookingView = () => {
       status: 'confirmed'
     };
 
-    addBooking(newBooking);
-    setBookingPass(newBooking);
+    const savedBooking = addBooking(newBooking);
+    setBookingPass(savedBooking);
     addToast('🎉 Đặt bàn thành công! Đã gửi thông báo xác nhận Zalo ZNS / SMS.', 'success');
   };
 

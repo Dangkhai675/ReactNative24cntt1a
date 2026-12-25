@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import {
   LayoutGrid, TrendingUp, Users, Calendar, Bell, QrCode, X, Plus, Minus,
   Trash2, ChevronRight, CreditCard, Banknote, Smartphone, CheckCircle,
@@ -9,21 +9,39 @@ import {
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getElapsedTime, formatTime, roundToNearestThousand } from '../data/mockData';
 import VietQRPaymentModal from '../components/VietQRPaymentModal';
-import TableQRPrintModal from '../components/TableQRPrintModal';
-import AnalyticsModal from '../components/AnalyticsModal';
-import SettingsModal from '../components/SettingsModal';
 import TableTransferModal from '../components/TableTransferModal';
 import ManagerPinModal from '../components/admin/ManagerPinModal';
-import MenuManagementModal from '../components/admin/MenuManagementModal';
-import BookingManagementModal from '../components/admin/BookingManagementModal';
-import InvoiceHistoryModal from '../components/admin/InvoiceHistoryModal';
-import ShiftCloseModal from '../components/admin/ShiftCloseModal';
-import OperationsHubModal from '../components/admin/OperationsHubModal';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
+import { formatVietnamDateTime, formatVietnamLongDate } from '../utils/restaurantSelectors';
 import UiBadge from '../components/ui/Badge';
+import { useModalPresence } from '../components/ui/Modal';
+
+const TableQRPrintModal = lazy(() => import('../components/TableQRPrintModal'));
+const AnalyticsModal = lazy(() => import('../components/AnalyticsModal'));
+const SettingsModal = lazy(() => import('../components/SettingsModal'));
+const MenuManagementModal = lazy(() => import('../components/admin/MenuManagementModal'));
+const BookingManagementModal = lazy(() => import('../components/admin/BookingManagementModal'));
+const InvoiceHistoryModal = lazy(() => import('../components/admin/InvoiceHistoryModal'));
+const ShiftCloseModal = lazy(() => import('../components/admin/ShiftCloseModal'));
+const OperationsHubModal = lazy(() => import('../components/admin/OperationsHubModal'));
+
+const DeferredModal = ({ component: Component, isOpen, ...props }) => {
+  const isPresent = useModalPresence(isOpen);
+  if (!isPresent) return null;
+
+  return (
+    <Suspense fallback={(
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30" role="status" aria-live="polite">
+        <span className="spinner" />
+      </div>
+    )}>
+      <Component isOpen={isOpen} {...props} />
+    </Suspense>
+  );
+};
 
 // ============= KPI STAT CARD =============
-const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%' }) => (
+const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%', showMissingTrend = false }) => (
   <div className="ui-stat-card flex flex-col justify-between">
     <div className="flex items-start justify-between gap-2 mb-2">
       <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-[var(--brand-soft)] text-[var(--brand)]">
@@ -35,6 +53,9 @@ const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%' }) =>
         }`}>
           {Number(trend) < 0 ? '↓' : '↑'} {Math.abs(Number(trend))}{trendUnit}
         </span>
+      )}
+      {(trend === null || trend === undefined) && showMissingTrend && (
+        <span className="ui-badge bg-gray-100 text-gray-500">—</span>
       )}
     </div>
     <div className="mt-1">
@@ -60,9 +81,12 @@ const TableCard = ({ table, onClick }) => {
 
   const statusConfig = {
     available: { stripe: 'available', badge: 'ui-badge--success', dot: 'bg-green-600', label: 'Trống' },
+    open: { stripe: 'available', badge: 'ui-badge--info', dot: 'bg-blue-600', label: 'Đã mở' },
     occupied: { stripe: 'occupied', badge: 'ui-badge--danger', dot: 'bg-red-700', label: 'Có khách' },
     reserved: { stripe: 'reserved', badge: 'ui-badge--warning', dot: 'bg-amber-700', label: 'Đã đặt' },
     attention: { stripe: 'attention', badge: 'ui-badge--info', dot: 'bg-blue-700', label: table.attentionType === 'payment' ? 'Thanh toán' : 'Phục vụ' },
+    cleaning: { stripe: 'reserved', badge: 'ui-badge--warning', dot: 'bg-amber-700', label: 'Đang dọn' },
+    locked: { stripe: 'reserved', badge: 'ui-badge--danger', dot: 'bg-gray-600', label: 'Tạm khóa' },
   };
 
   const cfg = statusConfig[table.status] || statusConfig.available;
@@ -107,6 +131,10 @@ const TableCard = ({ table, onClick }) => {
           <span className="truncate">{table.reservedBy || 'Đã đặt'}</span>
           <span className="font-semibold text-[var(--text)] flex-shrink-0">{table.reservedTime}</span>
         </div>
+      ) : table.status === 'open' ? (
+        <div className="mt-3 pt-2 border-t border-[var(--border)] text-sm text-blue-700 font-semibold">
+          Phiên mở · {table.guestCount || 1} khách
+        </div>
       ) : (
         <div className="text-sm text-[var(--text-muted)] mt-3 pt-2 border-t border-[var(--border)] truncate">Sẵn sàng</div>
       )}
@@ -118,7 +146,8 @@ const TableCard = ({ table, onClick }) => {
 const TableDetailPanel = ({ table, onClose, isManager }) => {
   const {
     checkoutTable, addItemToTable, removeItemFromTable, clearAttention,
-    addToast, tables, menuItems, promotions, addAuditLog
+    addToast, tables, menuItems, promotions, addAuditLog, tableSessions,
+    openTable, closeTable, markTableClean, toggleTableLock, settings, approveOrder, rejectOrder
   } = useRestaurant();
   const [activeTab, setActiveTab] = useState('order');
   const [showCheckout, setShowCheckout] = useState(false);
@@ -134,6 +163,11 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
   const [showTransfer, setShowTransfer] = useState(false);
   const [pendingCancelIdx, setPendingCancelIdx] = useState(null);
   const [showPinModal, setShowPinModal] = useState(false);
+  const [guestCount, setGuestCount] = useState(Math.min(2, table.capacity));
+  const [openedCode, setOpenedCode] = useState('');
+  const currentSession = tableSessions.find(session => (
+    session.tableId === table.id && session.status === 'open' && session.id === table.tableSessionId
+  ));
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -145,9 +179,11 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
 
   const subtotal = table.totalAmount;
   const discountAmount = Math.round(subtotal * (discount / 100));
-  const vat = Math.round((subtotal - discountAmount) * 0.08);
-  const totalBeforeRounding = subtotal - discountAmount + vat;
-  const total = roundToNearestThousand(totalBeforeRounding);
+  const discountedSubtotal = subtotal - discountAmount;
+  const serviceFee = Math.round(discountedSubtotal * (Number(settings.serviceFeePercent) || 0) / 100);
+  const vat = Math.round((discountedSubtotal + serviceFee) * (Number(settings.vatRate) || 0) / 100);
+  const totalBeforeRounding = discountedSubtotal + serviceFee + vat;
+  const total = roundToNearestThousand(totalBeforeRounding, settings.roundingUnit);
   const roundingAdjustment = total - totalBeforeRounding;
 
   const handleApplyCoupon = () => {
@@ -187,8 +223,8 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
     setShowCheckout(false);
   };
 
-  const statusLabel = { pending: 'Chờ', cooking: 'Đang nấu', ready: 'Sẵn sàng', served: 'Đã phục vụ', cancelled: 'Đã trả / hủy' };
-  const statusColor = { pending: 'text-amber-600 bg-amber-50', cooking: 'text-red-600 bg-red-50', ready: 'text-emerald-600 bg-emerald-50', served: 'text-blue-600 bg-blue-50', cancelled: 'text-red-700 bg-red-100' };
+  const statusLabel = { awaiting_approval: 'Chờ xác nhận', pending: 'Chờ', cooking: 'Đang nấu', ready: 'Sẵn sàng', served: 'Đã phục vụ', cancelled: 'Đã trả / hủy' };
+  const statusColor = { awaiting_approval: 'text-purple-700 bg-purple-50', pending: 'text-amber-600 bg-amber-50', cooking: 'text-red-600 bg-red-50', ready: 'text-emerald-600 bg-emerald-50', served: 'text-blue-600 bg-blue-50', cancelled: 'text-red-700 bg-red-100' };
 
   if (showBill && billData) {
     return (
@@ -205,7 +241,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
           <div className="thermal-receipt bg-gray-50 rounded-2xl p-4 space-y-2 mb-4 font-mono text-sm">
             <div className="text-center font-bold text-base mb-3">🍴 Vị Ngon Restaurant</div>
             <div className="text-center text-xs text-gray-500 mb-3">
-              {billData.table.name} · {new Date().toLocaleString('vi-VN')}
+              {billData.table.name} · {formatVietnamDateTime(new Date())}
             </div>
             <div className="border-t border-dashed border-gray-300 pt-2">
               {billData.table.currentOrder?.map((item, i) => (
@@ -218,10 +254,11 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
             <div className="border-t border-dashed border-gray-300 pt-2 space-y-1">
               <div className="flex justify-between text-xs text-gray-500"><span>Tạm tính</span><span>{formatPrice(billData.subtotal)}</span></div>
               {billData.discountAmount > 0 && <div className="flex justify-between text-xs text-red-500"><span>Giảm giá ({discount}%)</span><span>-{formatPrice(billData.discountAmount)}</span></div>}
-              <div className="flex justify-between text-xs text-gray-500"><span>VAT (8%)</span><span>{formatPrice(billData.vat)}</span></div>
+              {billData.serviceFee > 0 && <div className="flex justify-between text-xs text-gray-500"><span>Phí phục vụ</span><span>{formatPrice(billData.serviceFee)}</span></div>}
+              <div className="flex justify-between text-xs text-gray-500"><span>VAT ({settings.vatRate}%)</span><span>{formatPrice(billData.vat)}</span></div>
               {billData.roundingAdjustment !== 0 && (
                 <div className="flex justify-between text-xs text-gray-500">
-                  <span>Làm tròn đến nghìn</span>
+                  <span>Làm tròn đến {settings.roundingUnit}đ</span>
                   <span>{billData.roundingAdjustment > 0 ? '+' : ''}{formatPrice(billData.roundingAdjustment)}</span>
                 </div>
               )}
@@ -277,7 +314,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
               <ArrowLeftRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--brand)]" />
                 <span className="hidden sm:inline">Chuyển/Gộp</span>
               </button>
-            <button onClick={() => setShowQR(true)} className="bg-[var(--bg)] hover:bg-[var(--brand-soft)] text-[var(--text)] p-1.5 sm:p-2 rounded-xl transition-all min-w-11 min-h-11" title="QR Code bàn">
+            <button onClick={() => setShowQR(true)} disabled={!currentSession} className="bg-[var(--bg)] hover:bg-[var(--brand-soft)] disabled:opacity-40 text-[var(--text)] p-1.5 sm:p-2 rounded-xl transition-all min-w-11 min-h-11" title={currentSession ? 'QR Code bàn' : 'Mở bàn trước để tạo QR phiên'}>
                 <QrCode className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             <button onClick={onClose} className="bg-[var(--bg)] hover:bg-gray-200 text-[var(--text)] p-1.5 sm:p-2 rounded-xl transition-all min-w-11 min-h-11" aria-label="Đóng">
@@ -304,6 +341,56 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
             ))}
           </div>
         </div>
+
+        {openedCode && (
+          <div className="mx-4 mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center">
+            <p className="text-xs font-bold text-emerald-800">Mã mở bàn để khách nhập</p>
+            <p className="text-3xl font-black tracking-[0.3em] text-emerald-700">{openedCode}</p>
+            <button type="button" onClick={() => setOpenedCode('')} className="mt-1 text-xs font-bold text-emerald-800 underline">Đã ghi lại</button>
+          </div>
+        )}
+
+        {table.status === 'available' && (
+          <div className="mx-4 mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 flex items-end gap-2">
+            <label className="flex-1 text-xs font-bold text-[var(--text-muted)]">
+              Số khách
+              <input type="number" min="1" max={table.capacity} value={guestCount}
+                onChange={event => setGuestCount(Math.max(1, Math.min(table.capacity, Number(event.target.value) || 1)))}
+                className="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--text)]" />
+            </label>
+            <button type="button" onClick={() => {
+              const session = openTable(table.id, guestCount);
+              if (session) setOpenedCode(session.openCode);
+            }} className="min-h-11 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[#1F1B16]">Mở bàn</button>
+          </div>
+        )}
+
+        {table.status === 'cleaning' && (
+          <div className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-amber-800">Phiên bàn đã đóng. Bàn cần được dọn.</span>
+            <button type="button" onClick={() => markTableClean(table.id)} className="min-h-11 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white">Đánh dấu đã dọn</button>
+          </div>
+        )}
+
+        {table.status === 'open' && (
+          <div className="mx-4 mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-blue-800">{currentSession?.guestCount || table.guestCount || 1} khách · Phiên đang mở</span>
+            <button type="button" onClick={() => {
+              if (closeTable(table.id)) onClose();
+            }} className="min-h-11 rounded-lg bg-gray-800 px-3 text-xs font-bold text-white">Đóng bàn</button>
+          </div>
+        )}
+
+        {table.status === 'locked' && (
+          <div className="mx-4 mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-gray-700">Bàn đang tạm khóa.</span>
+            <button type="button" onClick={() => toggleTableLock(table.id)} className="min-h-11 rounded-lg bg-gray-800 px-3 text-xs font-bold text-white">Mở khóa</button>
+          </div>
+        )}
+
+        {table.status === 'available' && (
+          <button type="button" onClick={() => toggleTableLock(table.id)} className="mx-4 mt-2 min-h-10 rounded-lg border border-gray-200 text-xs font-bold text-gray-600">Tạm khóa bàn</button>
+        )}
 
         <div className="overflow-y-auto flex-1 min-h-0">
           {activeTab === 'order' ? (
@@ -347,6 +434,12 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                         {item.returnReason && <p className="mt-1 text-[11px] text-red-600">Lý do trả món: {item.returnReason}</p>}
                       </div>
                       <div className="flex items-center gap-2">
+                        {item.status === 'awaiting_approval' && (
+                          <>
+                            <button type="button" onClick={() => approveOrder(item.orderId)} className="min-h-10 rounded-lg bg-emerald-600 px-2 text-[10px] font-black text-white">Duyệt</button>
+                            <button type="button" onClick={() => rejectOrder(item.orderId, 'Thu ngân từ chối')} className="min-h-10 rounded-lg bg-red-600 px-2 text-[10px] font-black text-white">Từ chối</button>
+                          </>
+                        )}
                         <span className="price-vnd text-sm">{formatPrice(item.price * item.quantity)}</span>
                         <button
                           onClick={() => handleRequestRemoveItem(i)}
@@ -433,8 +526,9 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                     <span>Giảm giá ({discount}%)</span><span>-{formatPrice(discountAmount)}</span>
                   </div>
                 )}
+                {serviceFee > 0 && <div className="flex justify-between text-sm text-gray-600"><span>Phí phục vụ ({settings.serviceFeePercent}%)</span><span>{formatPrice(serviceFee)}</span></div>}
                 <div className="flex justify-between text-sm text-gray-600">
-                  <span>VAT (8%)</span><span>{formatPrice(vat)}</span>
+                  <span>VAT ({settings.vatRate}%)</span><span>{formatPrice(vat)}</span>
                 </div>
                 <div className="flex justify-between font-black text-lg border-t border-gray-200 pt-2 mt-2">
                   <span className="text-dark-900">Tổng cộng</span>
@@ -503,20 +597,13 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
         </div>
 
         {/* Real Scannable QR Modal */}
-        {showQR && (() => {
-          const tableToken = {
-            1: 'tok_b01_secure_a89f', 2: 'tok_b02_secure_c41e', 3: 'tok_b03_secure_f92d',
-            4: 'tok_b04_secure_e17a', 5: 'tok_b05_secure_7b31', 6: 'tok_b06_secure_d84c',
-            7: 'tok_b07_secure_39fa', 8: 'tok_b08_secure_62cd', 9: 'tok_b09_secure_a10b',
-            10: 'tok_b10_secure_f582', 11: 'tok_b11_secure_884e', 12: 'tok_b12_secure_e491',
-          }[table.id] || `tok_b${table.id}_demo`;
-
+        {showQR && currentSession && (() => {
           // Tự động dùng IP Wi-Fi LAN để điện thoại quét không bị lỗi "web không khả dụng" do localhost
           const baseUrl = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
             ? `http://192.168.1.109:${window.location.port || '5173'}`
             : getAppBaseUrl();
 
-          const qrUrl = `${baseUrl}/?table=${table.id}&token=${tableToken}&view=qr`;
+          const qrUrl = `${baseUrl}/?table=${table.id}&token=${encodeURIComponent(currentSession.token)}&view=qr`;
           const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrUrl)}&margin=10`;
 
           return (
@@ -526,7 +613,7 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                   {table.name.toUpperCase()}
                 </div>
                 <h3 className="font-bold text-dark-900 text-base mb-1">Mã QR Gọi Món Tại Bàn</h3>
-                <p className="text-gray-500 text-xs mb-3">Mở Camera điện thoại hoặc Zalo để quét gọi món:</p>
+                <p className="text-gray-500 text-xs mb-3">Mở Camera, Zalo hoặc Facebook để quét gọi món. QR có hiệu lực đến {formatVietnamDateTime(currentSession.expiresAt)}.</p>
 
                 <div className="p-3 bg-white border-2 border-primary-500 rounded-2xl mx-auto flex items-center justify-center relative shadow-inner">
                   <img src={qrImg} alt={`QR ${table.name}`} className="w-48 h-48 object-contain rounded-lg" />
@@ -633,6 +720,12 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
   const previousAttentionIdsRef = useRef(new Set(tables.filter(table => table.status === 'attention').map(table => table.id)));
 
   useEffect(() => {
+    if (!selectedTable) return;
+    const updatedTable = tables.find(table => table.id === selectedTable.id);
+    if (updatedTable && updatedTable !== selectedTable) setSelectedTable(updatedTable);
+  }, [tables, selectedTable]);
+
+  useEffect(() => {
     const attentionIds = new Set(tables.filter(table => table.status === 'attention').map(table => table.id));
     const hasNewRequest = [...attentionIds].some(id => !previousAttentionIdsRef.current.has(id));
     previousAttentionIdsRef.current = attentionIds;
@@ -703,9 +796,12 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
 
   const statusCounts = {
     available: tables.filter(t => t.status === 'available').length,
+    open: tables.filter(t => t.status === 'open').length,
     occupied: tables.filter(t => t.status === 'occupied').length,
     reserved: tables.filter(t => t.status === 'reserved').length,
     attention: tables.filter(t => t.status === 'attention').length,
+    cleaning: tables.filter(t => t.status === 'cleaning').length,
+    locked: tables.filter(t => t.status === 'locked').length,
   };
 
   return (
@@ -733,9 +829,9 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
             )}
           </div>
           <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
-            <span>{now.toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+            <span>{formatVietnamLongDate(now)}</span>
             <span>·</span>
-            <span>{now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+            <span>{formatTime(now)}</span>
             {restaurantInfo?.hotline && <><span>·</span><span>{restaurantInfo.hotline}</span></>}
             <UiBadge variant="neutral" className="ml-auto">{isManager ? 'Quản lý' : 'Thu ngân'}</UiBadge>
           </div>
@@ -868,7 +964,8 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
               label="Doanh thu hôm nay"
               value={formatPrice(todayStats.revenue)}
               trend={todayStats.hasPreviousDayData ? todayStats.revenueChangePercent : null}
-              sub={todayStats.hasPreviousDayData ? 'So với hôm qua' : 'Chưa có dữ liệu hôm qua'}
+              showMissingTrend={!todayStats.hasPreviousDayData}
+              sub={todayStats.hasPreviousDayData ? 'So với hôm qua' : '—'}
             />
             <StatCard
               icon={<Receipt className="w-5 h-5" />}
@@ -876,6 +973,7 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
               label="Đơn hoàn thành"
               value={todayStats.completedOrders}
               trend={todayStats.hasPreviousDayData ? todayStats.orderChange : null}
+              showMissingTrend={!todayStats.hasPreviousDayData}
               trendUnit=" đơn"
               sub="Trong ngày hôm nay"
             />
@@ -936,9 +1034,12 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                   {[
                     { id: 'all', label: `Tất cả (${tables.length})` },
                     { id: 'available', label: `Trống (${statusCounts.available})` },
+                    { id: 'open', label: `Đã mở (${statusCounts.open})` },
                     { id: 'occupied', label: `Có khách (${statusCounts.occupied})` },
                     { id: 'reserved', label: `Đặt trước (${statusCounts.reserved})` },
                     { id: 'attention', label: `Chú ý (${statusCounts.attention})` },
+                    { id: 'cleaning', label: `Đang dọn (${statusCounts.cleaning})` },
+                    { id: 'locked', label: `Tạm khóa (${statusCounts.locked})` },
                   ].map(f => (
                     <button
                       key={f.id}
@@ -1083,34 +1184,39 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
       )}
 
       {/* Modal Quản lý Thực đơn CRUD */}
-      <MenuManagementModal
+      <DeferredModal
+        component={MenuManagementModal}
         isOpen={showMenuModal}
         isManager={isManager}
         onClose={() => setShowMenuModal(false)}
       />
 
       {/* Modal Quản lý Đặt bàn & Check-in */}
-      <BookingManagementModal
+      <DeferredModal
+        component={BookingManagementModal}
         isOpen={showBookingModal}
         onClose={() => setShowBookingModal(false)}
       />
 
       {/* Modal Lịch sử Hóa đơn & Hoàn tiền */}
-      <InvoiceHistoryModal
+      <DeferredModal
+        component={InvoiceHistoryModal}
         isOpen={showInvoiceModal}
         isManager={isManager}
         onClose={() => setShowInvoiceModal(false)}
       />
 
       {/* Modal Kết ca Thu ngân */}
-      <ShiftCloseModal
+      <DeferredModal
+        component={ShiftCloseModal}
         isOpen={showShiftModal}
         currentStaff={activeUser}
         onClose={() => setShowShiftModal(false)}
       />
 
       {/* Trung tâm Quản trị (KM, Bàn, Kho, NV, Audit, CRM) */}
-      <OperationsHubModal
+      <DeferredModal
+        component={OperationsHubModal}
         isOpen={showHubModal}
         isManager={isManager}
         initialTab={hubInitialTab}
@@ -1118,19 +1224,22 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
       />
 
       {/* Modal In Mã QR Đặt Bàn theo Tên Miền */}
-      <TableQRPrintModal
+      <DeferredModal
+        component={TableQRPrintModal}
         isOpen={showQRPrintModal}
         onClose={() => setShowQRPrintModal(false)}
       />
 
       {/* Modal Báo Cáo Doanh Thu */}
-      <AnalyticsModal
+      <DeferredModal
+        component={AnalyticsModal}
         isOpen={showAnalyticsModal}
         onClose={() => setShowAnalyticsModal(false)}
       />
 
       {/* Modal Cài Đặt Nhà Hàng & VietQR */}
-      <SettingsModal
+      <DeferredModal
+        component={SettingsModal}
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
       />

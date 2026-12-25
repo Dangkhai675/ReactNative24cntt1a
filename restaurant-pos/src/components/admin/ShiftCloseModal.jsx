@@ -2,27 +2,30 @@ import React, { useState } from 'react';
 import { X, Briefcase, Printer, CheckCircle, AlertCircle } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
-import Modal from '../ui/Modal';
+import { selectRevenueByPaymentMethod } from '../../utils/restaurantSelectors';
+import Modal, { useModalPresence } from '../ui/Modal';
 
 const parseCashInput = value => Number(String(value).replace(/\D/g, '')) || 0;
 const formatCashInput = value => String(value).replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 const ShiftCloseModal = ({ isOpen, onClose, currentStaff }) => {
-  const { shiftState, shiftHistory, invoices, openShift, closeShift } = useRestaurant();
+  const { shiftState, shiftHistory, invoices, payments, openShift, closeShift } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const [openingInput, setOpeningInput] = useState(() => formatCashInput(shiftState?.openingCash || 2000000));
   const [countedCash, setCountedCash] = useState('');
   const [note, setNote] = useState('');
   const [closedRecord, setClosedRecord] = useState(null);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const shiftOpenedAt = new Date(shiftState?.openedAt || 0).getTime();
   const paidInvoices = invoices.filter(i =>
     i.status === 'paid' && new Date(i.createdAt).getTime() >= shiftOpenedAt
   );
-  const cashSales = paidInvoices.filter(i => i.paymentMethod === 'cash').reduce((s, i) => s + i.total, 0);
-  const transferSales = paidInvoices.filter(i => i.paymentMethod === 'transfer').reduce((s, i) => s + i.total, 0);
-  const cardSales = paidInvoices.filter(i => i.paymentMethod === 'card').reduce((s, i) => s + i.total, 0);
+  const sales = selectRevenueByPaymentMethod(paidInvoices, payments);
+  const cashSales = sales.cash;
+  const transferSales = sales.transfer;
+  const cardSales = sales.card;
   const expectedCash = (shiftState?.openingCash || 0) + cashSales;
   const countedNum = parseCashInput(countedCash);
   const diff = countedCash !== '' ? countedNum - expectedCash : 0;

@@ -1,22 +1,87 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
-  INITIAL_TABLES, INITIAL_BOOKINGS, INITIAL_KITCHEN_ORDERS, MENU_ITEMS,
   RESTAURANT_INFO, LOYALTY_MEMBERS, roundToNearestThousand, getLocalDateKey,
 } from '../data/mockData';
+import { createSeedData } from '../data/seed';
+import { configureRestaurantApi } from '../services/api';
+import { createSequentialId, selectRevenueByPaymentMethod } from '../utils/restaurantSelectors';
 
 const RestaurantContext = createContext(null);
-const STORAGE_PREFIX = 'restaurant-pos:v1:';
+const STORAGE_PREFIX = 'restaurant-pos:store:v2:';
+const LEGACY_STORAGE_PREFIX = 'restaurant-pos:v1:';
+const STORE_VERSION_KEY = 'restaurant-pos:store:version';
+const STORE_VERSION = 2;
+const INITIAL_SEED = import.meta.env.DEV ? createSeedData() : null;
+
+const createDefaultShiftState = () => ({
+  shiftId: 'CA-SANG-01',
+  cashierName: 'Nguyễn Thu Ngân',
+  openingCash: 2000000,
+  openedAt: new Date(Date.now() - 240 * 60000).toISOString(),
+  status: 'open',
+});
+
+if (INITIAL_SEED && typeof window !== 'undefined') {
+  try {
+    const snapshotKey = `${STORAGE_PREFIX}snapshot`;
+    const hasPersistedData = Object.keys(window.localStorage).some(key => (
+      key.startsWith(STORAGE_PREFIX) || key.startsWith(LEGACY_STORAGE_PREFIX)
+    ));
+    if (!window.localStorage.getItem(snapshotKey) && !hasPersistedData) {
+      const defaultShift = createDefaultShiftState();
+      const state = {
+        ...INITIAL_SEED,
+        bookings: INITIAL_SEED.reservations,
+        kitchenOrders: INITIAL_SEED.orders,
+        shiftState: defaultShift,
+        shiftHistory: [],
+        shifts: [defaultShift],
+        kitchenHistory: [],
+        cart: [],
+        takeawayOrders: [],
+      };
+      window.localStorage.setItem(snapshotKey, JSON.stringify({
+        schemaVersion: STORE_VERSION,
+        updatedAt: new Date().toISOString(),
+        state,
+      }));
+    }
+  } catch (error) {
+    console.warn('Could not initialize the POS sample store.', error);
+  }
+}
+
+const createId = () => (
+  globalThis.crypto?.randomUUID?.()
+  || `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+);
+
+const isValidStoredShape = (key, fallback, value) => {
+  if (key === 'cart') return Array.isArray(value) || Boolean(value && typeof value === 'object');
+  if (Array.isArray(fallback)) return Array.isArray(value);
+  if (fallback && typeof fallback === 'object') return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  return true;
+};
 
 const readStoredValue = (key, initialValue) => {
   const fallback = typeof initialValue === 'function' ? initialValue() : initialValue;
   if (typeof window === 'undefined') return fallback;
 
   try {
-    const stored = window.localStorage.getItem(`${STORAGE_PREFIX}${key}`);
+    const storageKey = `${STORAGE_PREFIX}${key}`;
+    const snapshotRaw = window.localStorage.getItem(`${STORAGE_PREFIX}snapshot`);
+    if (snapshotRaw) {
+      const snapshot = JSON.parse(snapshotRaw);
+      if (snapshot?.schemaVersion === STORE_VERSION && Object.prototype.hasOwnProperty.call(snapshot.state || {}, key)) {
+        const snapshotValue = snapshot.state[key];
+        if (isValidStoredShape(key, fallback, snapshotValue)) return snapshotValue;
+      }
+    }
+    const stored = window.localStorage.getItem(storageKey)
+      || window.localStorage.getItem(`${LEGACY_STORAGE_PREFIX}${key}`);
     if (!stored) return fallback;
     const value = JSON.parse(stored);
-    if (Array.isArray(fallback) && !Array.isArray(value)) return fallback;
-    if (fallback && typeof fallback === 'object' && (!value || typeof value !== 'object' || Array.isArray(value))) return fallback;
+    if (!isValidStoredShape(key, fallback, value)) return fallback;
     return value;
   } catch (error) {
     console.warn(`Could not load persisted POS data for "${key}".`, error);
@@ -25,15 +90,48 @@ const readStoredValue = (key, initialValue) => {
 };
 
 const usePersistedState = (key, initialValue) => {
-  const [value, setValue] = useState(() => readStoredValue(key, initialValue));
+  const [value, setRawValue] = useState(() => readStoredValue(key, initialValue));
   const storageKey = `${STORAGE_PREFIX}${key}`;
   const fallbackRef = useRef(typeof initialValue === 'function' ? initialValue() : initialValue);
+  const localUpdateRef = useRef(false);
+  const setValue = useCallback(updater => {
+    localUpdateRef.current = true;
+    setRawValue(updater);
+  }, []);
 
   useEffect(() => {
     try {
       const serialized = JSON.stringify(value);
-      if (window.localStorage.getItem(storageKey) !== serialized) {
+      const hasLocalUpdate = localUpdateRef.current;
+      localUpdateRef.current = false;
+      const storedValue = window.localStorage.getItem(storageKey);
+      const legacyValue = window.localStorage.getItem(`${LEGACY_STORAGE_PREFIX}${key}`);
+      const snapshotKey = `${STORAGE_PREFIX}snapshot`;
+      const hasSnapshot = Boolean(window.localStorage.getItem(snapshotKey));
+      const shouldPersist = hasLocalUpdate
+        || (!storedValue && !hasSnapshot)
+        || (!storedValue && Boolean(legacyValue));
+      if (!shouldPersist) return;
+
+      if (storedValue !== serialized) {
         window.localStorage.setItem(storageKey, serialized);
+      }
+      const snapshot = JSON.parse(window.localStorage.getItem(snapshotKey) || '{"schemaVersion":2,"state":{}}');
+      snapshot.schemaVersion = STORE_VERSION;
+      snapshot.updatedAt = new Date().toISOString();
+      snapshot.state = snapshot.state || {};
+      snapshot.state[key] = value;
+      if (key === 'bookings') snapshot.state.reservations = value;
+      if (key === 'shiftState' || key === 'shiftHistory') {
+        const currentShift = key === 'shiftState' ? value : snapshot.state.shiftState;
+        const shiftHistory = key === 'shiftHistory' ? value : snapshot.state.shiftHistory || [];
+        snapshot.state.shifts = [currentShift, ...shiftHistory].filter(Boolean);
+      }
+      window.localStorage.setItem(snapshotKey, JSON.stringify(snapshot));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('restaurant-pos:sync:v2');
+        channel.postMessage({ key, value: serialized });
+        channel.close();
       }
     } catch (error) {
       console.warn(`Could not persist POS data for "${key}".`, error);
@@ -52,17 +150,32 @@ const usePersistedState = (key, initialValue) => {
       try {
         const nextValue = JSON.parse(event.newValue);
         const fallback = fallbackRef.current;
-        if (Array.isArray(fallback) && !Array.isArray(nextValue)) return;
-        if (fallback && typeof fallback === 'object'
-          && (!nextValue || typeof nextValue !== 'object' || Array.isArray(nextValue))) return;
-        setValue(current => JSON.stringify(current) === event.newValue ? current : nextValue);
+        if (!isValidStoredShape(key, fallback, nextValue)) return;
+        setRawValue(current => JSON.stringify(current) === event.newValue ? current : nextValue);
       } catch (error) {
         console.warn(`Could not sync persisted POS data for "${key}".`, error);
       }
     };
 
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    let channel;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('restaurant-pos:sync:v2');
+      channel.onmessage = event => {
+        if (event.data?.key !== key || typeof event.data?.value !== 'string') return;
+        try {
+          const nextValue = JSON.parse(event.data.value);
+          if (!isValidStoredShape(key, fallbackRef.current, nextValue)) return;
+          setRawValue(current => JSON.stringify(current) === event.data.value ? current : nextValue);
+        } catch (error) {
+          console.warn(`Could not sync POS data for "${key}".`, error);
+        }
+      };
+    }
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      channel?.close();
+    };
   }, [key, storageKey]);
 
   return [value, setValue];
@@ -83,15 +196,74 @@ const matchesKitchenItem = (tableItem, kitchenItem) => (
 );
 
 export const RestaurantProvider = ({ children }) => {
-  const [tables, setTables] = usePersistedState('tables', INITIAL_TABLES);
-  const [bookings, setBookings] = usePersistedState('bookings', INITIAL_BOOKINGS);
-  const [kitchenOrders, setKitchenOrders] = usePersistedState('kitchenOrders', INITIAL_KITCHEN_ORDERS);
+  const [tables, setTables] = usePersistedState('tables', INITIAL_SEED?.tables || []);
+  const [bookings, setBookings] = usePersistedState('bookings', INITIAL_SEED?.reservations || []);
+  const [kitchenOrders, setKitchenOrders] = usePersistedState('kitchenOrders', INITIAL_SEED?.orders || []);
+  const [tableSessions, setTableSessions] = usePersistedState('tableSessions', INITIAL_SEED?.tableSessions || []);
+  const [orderItems, setOrderItems] = usePersistedState('orderItems', INITIAL_SEED?.orderItems || []);
+  const [orders, setOrders] = usePersistedState('orders', INITIAL_SEED?.orders || []);
+  const [payments, setPayments] = usePersistedState('payments', INITIAL_SEED?.payments || []);
+  const [serviceRequests, setServiceRequests] = usePersistedState('serviceRequests', INITIAL_SEED?.serviceRequests || []);
+  const [cashMovements, setCashMovements] = usePersistedState('cashMovements', INITIAL_SEED?.cashMovements || []);
+  const [settings, setSettings] = usePersistedState('settings', INITIAL_SEED?.settings || {
+    vatRate: 8,
+    serviceFeePercent: 0,
+    roundingUnit: 1000,
+    requireFirstOrderApproval: false,
+    maxItemQuantity: 20,
+    maxOrdersPerTenMinutes: 5,
+    maxNoteLength: 200,
+    qrTokenTtlHours: 12,
+  });
   const [kitchenHistory, setKitchenHistory] = usePersistedState('kitchenHistory', []);
   const [toasts, setToasts] = useState([]);
-  const [activeTable, setActiveTable] = useState(5); // default QR table = 5
-  const [cart, setCart] = usePersistedState('cart', []); // customer cart
-  const [menuItems, setMenuItems] = usePersistedState('menuItems', MENU_ITEMS);
+  const [activeTable, setActiveTable] = useState(5);
+  const [storedCart, setStoredCart] = usePersistedState('cart', []);
+  const [menuItems, setMenuItems] = usePersistedState('menuItems', INITIAL_SEED?.menuItems || []);
   const [autoPrintKOT, setAutoPrintKOT] = useState(false);
+  const activeTableSession = tableSessions.find(session => (
+    session.tableId === activeTable && session.status === 'open'
+  )) || null;
+  const cartKey = `${activeTable}:${activeTableSession?.id || 'unopened'}`;
+  const cart = Array.isArray(storedCart) ? storedCart : storedCart[cartKey] || [];
+  const setCart = useCallback(updater => {
+    setStoredCart(previous => {
+      const currentCart = Array.isArray(previous) ? previous : previous[cartKey] || [];
+      const nextCart = typeof updater === 'function' ? updater(currentCart) : updater;
+      return { ...(Array.isArray(previous) ? {} : previous), [cartKey]: nextCart };
+    });
+  }, [cartKey, setStoredCart]);
+  const reservations = bookings;
+
+  useEffect(() => {
+    const activeTables = tables.filter(table => (
+      ['open', 'occupied', 'attention'].includes(table.status)
+      && !tableSessions.some(session => session.tableId === table.id && session.status === 'open')
+    ));
+    if (activeTables.length === 0) return;
+    const now = new Date();
+    const addedSessions = activeTables.map(table => {
+      const existing = tableSessions.find(session => session.tableId === table.id && session.status === 'open');
+      return existing || {
+        id: `migrated-session-${table.id}`,
+        tableId: table.id,
+        guestCount: Math.max(1, Number(table.guestCount) || 1),
+        openedAt: table.seatTime ? new Date(table.seatTime).toISOString() : now.toISOString(),
+        openCode: String(Math.floor(1000 + Math.random() * 9000)),
+        token: createId(),
+        expiresAt: new Date(now.getTime() + Math.max(1, Number(settings.qrTokenTtlHours) || 12) * 3600000).toISOString(),
+        status: 'open',
+      };
+    });
+    setTableSessions(previous => [
+      ...previous.filter(session => !addedSessions.some(next => next.id === session.id)),
+      ...addedSessions,
+    ]);
+    setTables(previous => previous.map(table => {
+      const session = addedSessions.find(item => item.tableId === table.id);
+      return session ? { ...table, tableSessionId: session.id } : table;
+    }));
+  }, [tables, tableSessions, settings.qrTokenTtlHours, setTableSessions, setTables]);
 
   // Tùy chọn giao diện phía khách hàng (Ngôn ngữ, Chế độ tối, Cỡ chữ lớn)
   const [customerPrefs, setCustomerPrefs] = useState({
@@ -135,21 +307,16 @@ export const RestaurantProvider = ({ children }) => {
   const [managerPin, setManagerPin] = useState('1234');
 
   // 2. Quản lý tài khoản nhân viên & chấm công
-  const [staffAccounts, setStaffAccounts] = useState([
-    { id: 'NV01', username: 'admin', password: 'admin123', role: 'pos', staffRole: 'cashier', name: 'Nguyễn Thu Ngân', title: 'Thu ngân ca sáng', checkedIn: true, checkInTime: '08:00', totalHours: 142, revenueGenerated: 2450000 },
-    { id: 'NV02', username: 'manager', password: 'manager123', role: 'pos', staffRole: 'manager', name: 'Lê Thị Manager', title: 'Quản lý nhà hàng', checkedIn: true, checkInTime: '07:45', totalHours: 168, revenueGenerated: 2400000 },
-    { id: 'NV03', username: 'kitchen', password: 'bep123', role: 'kitchen', staffRole: 'kitchen', name: 'Trần Văn Bếp', title: 'Bếp trưởng KDS', checkedIn: true, checkInTime: '08:15', totalHours: 160, revenueGenerated: 0 },
-    { id: 'NV04', username: 'phucvu', password: '123456', role: 'pos', staffRole: 'cashier', name: 'Phạm Minh Phục Vụ', title: 'Nhân viên chạy bàn', checkedIn: false, checkInTime: null, totalHours: 112, revenueGenerated: 0 },
-  ]);
+  const [staffAccounts, setStaffAccounts] = usePersistedState('staff', INITIAL_SEED?.staff || []);
 
   // 3. Nhật ký thao tác (Audit Log)
-  const [auditLogs, setAuditLogs] = usePersistedState('auditLogs', [
+  const [auditLogs, setAuditLogs] = usePersistedState('auditLogs', INITIAL_SEED?.auditLogs || [
     { id: 'LOG-01', actor: 'Lê Thị Manager', role: 'Quản lý', action: 'Mở ca làm việc', detail: 'Khởi tạo ca sáng · Tiền mặt đầu ca: 2.000.000đ', timestamp: new Date(Date.now() - 180 * 60000) },
     { id: 'LOG-02', actor: 'Nguyễn Thu Ngân', role: 'Thu ngân', action: 'Áp mã giảm giá', detail: 'Áp mã SALE10 (-10%) cho Bàn 03 (HD-001)', timestamp: new Date(Date.now() - 95 * 60000) },
   ]);
 
   // 4. Quản lý khuyến mãi (Promotions động)
-  const [promotions, setPromotions] = usePersistedState('promotions', [
+  const [promotions, setPromotions] = usePersistedState('promotions', INITIAL_SEED?.promotions || [
     { id: 'PM01', code: 'SALE10', label: 'Giảm 10% toàn bàn', type: 'percent', value: 10, minOrder: 0, expiry: '2026-12-31', active: true },
     { id: 'PM02', code: 'VIP20', label: 'Ưu đãi VIP giảm 20%', type: 'percent', value: 20, minOrder: 300000, expiry: '2026-12-31', active: true },
     { id: 'PM03', code: 'WELCOME5', label: 'Khách mới giảm 5%', type: 'percent', value: 5, minOrder: 0, expiry: '2026-12-31', active: true },
@@ -157,48 +324,7 @@ export const RestaurantProvider = ({ children }) => {
   ]);
 
   // 5. Lịch sử hóa đơn (Invoices)
-  const [invoices, setInvoices] = usePersistedState('invoices', [
-    {
-      id: 'HD-2026-001',
-      tableName: 'Bàn 03',
-      cashierName: 'Nguyễn Thu Ngân',
-      items: [
-        { name: 'Cơm Gà Nướng Mật Ong', quantity: 2, price: 145000 },
-        { name: 'Trà Vải Đào Lạnh', quantity: 2, price: 55000 },
-      ],
-      subtotal: 400000,
-      discountPercent: 10,
-      discountCode: 'SALE10',
-      discountAmount: 40000,
-      vat: 28800,
-      roundingAdjustment: 200,
-      total: 389000,
-      paymentMethod: 'cash',
-      status: 'paid',
-      refundReason: '',
-      createdAt: new Date(Date.now() - 120 * 60000),
-    },
-    {
-      id: 'HD-2026-002',
-      tableName: 'Bàn 08',
-      cashierName: 'Lê Thị Manager',
-      items: [
-        { name: 'Lẩu Thái Hải Sản', quantity: 1, price: 345000 },
-        { name: 'Bia Thủ Công IPA', quantity: 4, price: 65000 },
-      ],
-      subtotal: 605000,
-      discountPercent: 0,
-      discountCode: '',
-      discountAmount: 0,
-      vat: 48400,
-      roundingAdjustment: -400,
-      total: 653000,
-      paymentMethod: 'transfer',
-      status: 'paid',
-      refundReason: '',
-      createdAt: new Date(Date.now() - 65 * 60000),
-    },
-  ]);
+  const [invoices, setInvoices] = usePersistedState('invoices', INITIAL_SEED?.invoices || []);
 
   const todayKey = getLocalDateKey(new Date());
   const yesterday = new Date();
@@ -207,22 +333,23 @@ export const RestaurantProvider = ({ children }) => {
   const todayStats = useMemo(() => {
     const todayPaidInvoices = invoices.filter(i => i.status === 'paid' && getLocalDateKey(i.createdAt) === todayKey);
     const yesterdayPaidInvoices = invoices.filter(i => i.status === 'paid' && getLocalDateKey(i.createdAt) === yesterdayKey);
-    const sumInvoiceTotals = (records) => records.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
-    const revenue = sumInvoiceTotals(todayPaidInvoices);
-    const previousRevenue = sumInvoiceTotals(yesterdayPaidInvoices);
+    const currentTotals = selectRevenueByPaymentMethod(todayPaidInvoices, payments);
+    const previousTotals = selectRevenueByPaymentMethod(yesterdayPaidInvoices, payments);
+    const revenue = currentTotals.total;
+    const previousRevenue = previousTotals.total;
 
     return {
       revenue,
       completedOrders: todayPaidInvoices.length,
       activeTableCount: tables.filter(t => t.status === 'occupied' || t.status === 'attention').length,
-      cashRevenue: sumInvoiceTotals(todayPaidInvoices.filter(i => i.paymentMethod === 'cash')),
-      transferRevenue: sumInvoiceTotals(todayPaidInvoices.filter(i => i.paymentMethod === 'transfer')),
-      cardRevenue: sumInvoiceTotals(todayPaidInvoices.filter(i => i.paymentMethod === 'card')),
+      cashRevenue: currentTotals.cash,
+      transferRevenue: currentTotals.transfer,
+      cardRevenue: currentTotals.card,
       revenueChangePercent: previousRevenue > 0 ? ((revenue - previousRevenue) / previousRevenue) * 100 : null,
       orderChange: todayPaidInvoices.length - yesterdayPaidInvoices.length,
       hasPreviousDayData: yesterdayPaidInvoices.length > 0,
     };
-  }, [invoices, tables, todayKey, yesterdayKey]);
+  }, [invoices, payments, tables, todayKey, yesterdayKey]);
   const sortedInvoices = useMemo(
     () => [...invoices].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     [invoices]
@@ -237,6 +364,7 @@ export const RestaurantProvider = ({ children }) => {
     status: 'open',
   });
   const [shiftHistory, setShiftHistory] = usePersistedState('shiftHistory', []);
+  const shifts = useMemo(() => [shiftState, ...shiftHistory].filter(Boolean), [shiftState, shiftHistory]);
 
   // 7. Quản lý kho & Định mức nguyên liệu theo món
   const [ingredients, setIngredients] = usePersistedState('ingredients', [
@@ -302,27 +430,202 @@ export const RestaurantProvider = ({ children }) => {
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 300);
   }, []);
 
+  const openTable = useCallback((tableId, guestCount) => {
+    const table = tables.find(item => item.id === Number(tableId));
+    if (!table || table.status === 'locked' || table.status === 'occupied' || table.status === 'attention') {
+      addToast('Không thể mở bàn này khi bàn đang khóa hoặc có khách.', 'error');
+      return null;
+    }
+    const now = new Date();
+    const session = {
+      id: createId(),
+      tableId: table.id,
+      guestCount: Math.max(1, Math.min(Number(guestCount) || 1, table.capacity)),
+      openedAt: now.toISOString(),
+      openCode: String(Math.floor(1000 + Math.random() * 9000)),
+      token: createId(),
+      expiresAt: new Date(now.getTime() + Math.max(1, Number(settings.qrTokenTtlHours) || 12) * 3600000).toISOString(),
+      status: 'open',
+    };
+    setTableSessions(previous => [
+      ...previous.map(item => item.tableId === table.id && item.status === 'open'
+        ? { ...item, status: 'closed', closedAt: now.toISOString(), token: null }
+        : item),
+      session,
+    ]);
+    setTables(previous => previous.map(item => item.id === table.id ? {
+      ...item,
+      status: 'open',
+      currentOrder: [],
+      totalAmount: 0,
+      seatTime: now.toISOString(),
+      tableSessionId: session.id,
+      guestCount: session.guestCount,
+    } : item));
+    setActiveTable(table.id);
+    addAuditLog('Mở bàn', `${table.name} · ${session.guestCount} khách · Mã mở bàn ${session.openCode}`);
+    return session;
+  }, [tables, settings.qrTokenTtlHours, setTableSessions, setTables, addToast, addAuditLog]);
+
+  const validateTableAccess = useCallback((tableId, token) => {
+    const table = tables.find(item => String(item.id) === String(tableId));
+    const session = tableSessions.find(item => (
+      item.tableId === Number(tableId) && item.status === 'open' && item.id === table?.tableSessionId
+    ));
+    if (!table || !session) return { valid: false, reason: 'Bàn chưa mở hoặc phiên đã kết thúc.' };
+    if (new Date(session.expiresAt).getTime() <= Date.now()) {
+      return { valid: false, reason: 'Mã QR đã hết hạn. Vui lòng gọi nhân viên để mở lại bàn.' };
+    }
+    if (!token || session.token !== token) {
+      return { valid: false, reason: 'Mã QR không hợp lệ hoặc đã cũ. Vui lòng gọi nhân viên để kiểm tra.' };
+    }
+    return { valid: true, table, session };
+  }, [tables, tableSessions]);
+
+  const enterTableByOpenCode = useCallback((tableId, code) => {
+    const table = tables.find(item => item.id === Number(tableId));
+    const session = tableSessions.find(item => (
+      item.tableId === Number(tableId) && item.status === 'open' && item.id === table?.tableSessionId
+    ));
+    if (!session || new Date(session.expiresAt).getTime() <= Date.now() || session.openCode !== String(code).trim()) return false;
+    setActiveTable(table.id);
+    return true;
+  }, [tables, tableSessions]);
+
+  const closeTable = useCallback((tableId) => {
+    const table = tables.find(item => item.id === Number(tableId));
+    if (!table || Number(table.totalAmount || 0) > 0) {
+      addToast('Thanh toán hóa đơn trước khi đóng bàn.', 'warning');
+      return false;
+    }
+    const closedAt = new Date().toISOString();
+    setTableSessions(previous => previous.map(session => (
+      session.tableId === table.id && session.status === 'open'
+        ? { ...session, status: 'closed', closedAt, token: null }
+        : session
+    )));
+    setTables(previous => previous.map(item => item.id === table.id
+      ? { ...item, status: 'cleaning', tableSessionId: null }
+      : item));
+    return true;
+  }, [tables, setTableSessions, setTables, addToast]);
+
+  const markTableClean = useCallback((tableId) => {
+    setTables(previous => previous.map(item => item.id === Number(tableId) && item.status === 'cleaning'
+      ? { ...item, status: 'available', currentOrder: [], totalAmount: 0, seatTime: null, guestCount: 0, attentionType: null }
+      : item));
+    addToast('Đã xác nhận dọn bàn, bàn đã sẵn sàng.', 'success');
+  }, [setTables, addToast]);
+
+  const toggleTableLock = useCallback(tableId => {
+    const table = tables.find(item => item.id === Number(tableId));
+    if (!table || !['available', 'locked'].includes(table.status)) {
+      addToast('Chỉ có thể khóa hoặc mở khóa bàn đang trống.', 'warning');
+      return false;
+    }
+    const status = table.status === 'locked' ? 'available' : 'locked';
+    setTables(previous => previous.map(item => item.id === table.id ? { ...item, status } : item));
+    addToast(status === 'locked' ? `Đã tạm khóa ${table.name}.` : `Đã mở khóa ${table.name}.`, 'success');
+    return true;
+  }, [tables, setTables, addToast]);
+
+  const updateSettings = useCallback(patch => {
+    setSettings(previous => ({ ...previous, ...patch }));
+  }, [setSettings]);
+
+  const loadSampleData = useCallback(() => {
+    const seed = createSeedData();
+    setTables(seed.tables);
+    setBookings(seed.reservations);
+    setKitchenOrders(seed.orders);
+    setOrders(seed.orders);
+    setOrderItems(seed.orderItems);
+    setTableSessions(seed.tableSessions);
+    setMenuItems(seed.menuItems);
+    setInvoices(seed.invoices);
+    setPayments(seed.payments);
+    setServiceRequests(seed.serviceRequests);
+    setCashMovements(seed.cashMovements);
+    setPromotions(seed.promotions);
+    setStaffAccounts(seed.staff);
+    setAuditLogs(seed.auditLogs);
+    setSettings(seed.settings);
+    setRestaurantInfo(seed.restaurantInfo);
+    setShiftHistory([]);
+    setShiftState({
+      shiftId: `CA-${new Date().getFullYear()}-0001`,
+      cashierName: 'Nguyễn Thu Ngân',
+      openingCash: 2000000,
+      openedAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+      status: 'open',
+    });
+    setStoredCart({});
+    setTakeawayOrders([]);
+    setKitchenHistory([]);
+    addToast('Đã nạp lại dữ liệu mẫu nhất quán.', 'success');
+  }, [
+    setTables, setBookings, setKitchenOrders, setOrders, setOrderItems, setTableSessions,
+    setMenuItems, setInvoices, setPayments, setServiceRequests, setCashMovements,
+    setPromotions, setStaffAccounts, setAuditLogs, setSettings, setShiftHistory, setShiftState,
+    setStoredCart, setTakeawayOrders, setKitchenHistory, addToast,
+  ]);
+
   // Cart management (for QR customer)
   const addToCart = useCallback((item) => {
+    const maxQuantity = Math.max(1, Number(settings.maxItemQuantity) || 20);
     setCart(prev => {
       const key = `${item.itemId}-${item.size}-${JSON.stringify(item.toppings)}`;
       const existing = prev.find(c => c.key === key);
+      const otherQuantity = prev
+        .filter(cartItem => cartItem.itemId === item.itemId && cartItem.key !== key)
+        .reduce((sum, cartItem) => sum + Number(cartItem.quantity || 0), 0);
+      const maxForVariant = Math.max(0, maxQuantity - otherQuantity);
       if (existing) {
-        return prev.map(c => c.key === key ? { ...c, quantity: c.quantity + item.quantity } : c);
+        if (existing.quantity + item.quantity > maxForVariant) {
+          addToast(`Mỗi món chỉ được gọi tối đa ${maxQuantity} phần.`, 'warning');
+        }
+        return prev.map(c => c.key === key
+          ? { ...c, quantity: Math.min(maxForVariant, c.quantity + item.quantity) }
+          : c);
       }
-      return [...prev, { ...item, key, cartId: Date.now() + Math.random() }];
+      if (maxForVariant === 0) {
+        addToast(`Mỗi món chỉ được gọi tối đa ${maxQuantity} phần.`, 'warning');
+        return prev;
+      }
+      return [...prev, { ...item, quantity: Math.min(maxForVariant, item.quantity), key, cartId: createId() }];
     });
-  }, []);
+  }, [settings.maxItemQuantity, setCart, addToast]);
 
   const updateCartItem = useCallback((cartId, quantity) => {
+    const maxQuantity = Math.max(1, Number(settings.maxItemQuantity) || 20);
     if (quantity <= 0) {
       setCart(prev => prev.filter(c => c.cartId !== cartId));
     } else {
-      setCart(prev => prev.map(c => c.cartId === cartId ? { ...c, quantity } : c));
+      setCart(prev => {
+        const target = prev.find(item => item.cartId === cartId);
+        if (!target) return prev;
+        const otherQuantity = prev
+          .filter(item => item.itemId === target.itemId && item.cartId !== cartId)
+          .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        const allowed = Math.max(1, maxQuantity - otherQuantity);
+        return prev.map(item => item.cartId === cartId
+          ? { ...item, quantity: Math.min(quantity, allowed) }
+          : item);
+      });
     }
-  }, []);
+  }, [setCart, settings.maxItemQuantity]);
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const refreshCartPrice = useCallback(cartId => {
+    setCart(previous => previous.map(item => {
+      if (item.cartId !== cartId) return item;
+      const currentItem = menuItems.find(menuItem => menuItem.id === item.itemId);
+      if (!currentItem) return item;
+      const toppingTotal = (item.toppings || []).reduce((sum, topping) => sum + Number(topping.price || 0), 0);
+      return { ...item, basePrice: currentItem.price, price: currentItem.price + toppingTotal };
+    }));
+  }, [setCart, menuItems]);
+
+  const clearCart = useCallback(() => setCart([]), [setCart]);
 
   // Send cart to kitchen (Hỗ trợ gọi nhiều lượt tại bàn + Mang về / Giao hàng)
   const submitOrder = useCallback((options = {}) => {
@@ -331,9 +634,54 @@ export const RestaurantProvider = ({ children }) => {
     const now = new Date();
     const tableId = activeTable;
     const table = tables.find(t => t.id === tableId);
+    const idempotencyKey = options.idempotencyKey || createId();
+    const duplicate = orders.find(order => order.idempotencyKey === idempotencyKey);
+    if (duplicate) {
+      return {
+        orderId: duplicate.id,
+        round: duplicate.round || 1,
+        itemCount: duplicate.items?.reduce((sum, item) => sum + Number(item.quantity || 0), 0) || 0,
+        totalAmount: duplicate.totalAmount || 0,
+        orderMode: duplicate.orderMode || orderMode,
+        createdAt: duplicate.createdAt,
+      };
+    }
+    if (String(orderNote).length > Number(settings.maxNoteLength || 200)) {
+      throw new Error(`Ghi chú không được vượt quá ${settings.maxNoteLength || 200} ký tự.`);
+    }
+    const currentSession = tableSessions.find(session => (
+      session.tableId === tableId && session.status === 'open' && session.id === table?.tableSessionId
+    ));
+    if (orderMode === 'dinein' && !currentSession) {
+      throw new Error('Bàn chưa mở hoặc phiên bàn đã kết thúc. Vui lòng gọi nhân viên.');
+    }
+    if (orderMode === 'dinein' && new Date(currentSession.expiresAt).getTime() <= Date.now()) {
+      throw new Error('Phiên QR đã hết hạn. Vui lòng gọi nhân viên để mở lại bàn.');
+    }
+    const unavailableItem = cart.find(cartItem => {
+      const currentItem = menuItems.find(item => item.id === cartItem.itemId);
+      return !currentItem || currentItem.available === false;
+    });
+    if (unavailableItem) throw new Error(`${unavailableItem.name} vừa hết món. Hãy xóa món này khỏi giỏ rồi thử lại.`);
+    const changedPriceItem = cart.find(cartItem => {
+      const currentItem = menuItems.find(item => item.id === cartItem.itemId);
+      return currentItem && Number(currentItem.price) !== Number(cartItem.basePrice ?? cartItem.price);
+    });
+    if (changedPriceItem) throw new Error(`Giá ${changedPriceItem.name} đã thay đổi. Hãy cập nhật món trong giỏ rồi thử lại.`);
+    const recentOrders = orders.filter(order => (
+      order.tableSessionId === currentSession?.id
+      && Date.now() - new Date(order.createdAt).getTime() < 10 * 60 * 1000
+      && order.status !== 'cancelled'
+    ));
+    if (recentOrders.length >= Number(settings.maxOrdersPerTenMinutes || 5)) {
+      throw new Error(`Chỉ được gửi tối đa ${settings.maxOrdersPerTenMinutes || 5} đợt gọi trong 10 phút.`);
+    }
     const existingRounds = (table?.currentOrder || []).map(i => i.round || 1);
     const nextRound = existingRounds.length > 0 ? Math.max(...existingRounds) + 1 : 1;
-    const kitchenOrderId = `KD${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const kitchenOrderId = createSequentialId('order', orders, now);
+    const requiresApproval = orderMode === 'dinein'
+      && settings.requireFirstOrderApproval
+      && !orders.some(order => order.tableSessionId === currentSession?.id);
 
     const calcItemTotal = (c) => {
       const unitBase = c.basePrice !== undefined ? c.basePrice : c.price;
@@ -346,7 +694,7 @@ export const RestaurantProvider = ({ children }) => {
     const batchTotal = cart.reduce((sum, c) => sum + calcItemTotal(c), 0);
     const batchCount = cart.reduce((sum, c) => sum + c.quantity, 0);
     const orderItems = cart.map(c => ({
-      id: `${Date.now()}-${Math.random()}`,
+      id: createId(),
       itemId: c.itemId,
       name: c.name,
       category: c.category,
@@ -361,10 +709,11 @@ export const RestaurantProvider = ({ children }) => {
     if (orderMode === 'dinein') {
       const newItems = orderItems.map(c => ({
         ...c,
-        status: 'pending',
+        status: requiresApproval ? 'awaiting_approval' : 'pending',
         round: nextRound,
-        orderedAt: now,
+        orderedAt: now.toISOString(),
         orderId: kitchenOrderId,
+        tableSessionId: currentSession?.id || null,
       }));
 
       setTables(prev => prev.map(t => {
@@ -377,7 +726,7 @@ export const RestaurantProvider = ({ children }) => {
           }, 0);
           return {
             ...t,
-            status: t.status === 'available' ? 'occupied' : t.status,
+            status: 'occupied',
             currentOrder: updatedOrder,
             totalAmount: total,
             seatTime: t.seatTime || now,
@@ -398,7 +747,7 @@ export const RestaurantProvider = ({ children }) => {
         items: cart.map(c => ({ ...c })),
         totalAmount: batchTotal,
         status: 'pending',
-        createdAt: now,
+        createdAt: now.toISOString(),
       };
       setTakeawayOrders(prev => [newTakeawayOrder, ...prev]);
       addToast(`${modePrefix} #${kitchenOrderId} đã gửi xuống bếp!`, 'success');
@@ -417,13 +766,23 @@ export const RestaurantProvider = ({ children }) => {
       orderNote,
       items: orderItems.map(c => ({
         ...c,
-        status: 'pending',
+        status: requiresApproval ? 'awaiting_approval' : 'pending',
       })),
-      createdAt: now,
-      status: 'pending',
+      tableSessionId: currentSession?.id || null,
+      idempotencyKey,
+      round: orderMode === 'dinein' ? nextRound : 1,
+      totalAmount: batchTotal,
+      createdAt: now.toISOString(),
+      status: requiresApproval ? 'awaiting_approval' : 'pending',
     };
 
     setKitchenOrders(prev => [kitchenOrder, ...prev]);
+    setOrders(prev => [kitchenOrder, ...prev]);
+    setOrderItems(prev => [...prev, ...kitchenOrder.items.map(item => ({
+      ...item,
+      orderId: kitchenOrder.id,
+      tableSessionId: kitchenOrder.tableSessionId,
+    }))]);
     // Tự động trừ kho nguyên liệu theo định mức món
     setIngredients(prevIng => {
       const next = prevIng.map(ing => ({ ...ing }));
@@ -449,23 +808,33 @@ export const RestaurantProvider = ({ children }) => {
       totalAmount: batchTotal,
       orderMode,
       deliveryInfo,
-      createdAt: now,
+      createdAt: now.toISOString(),
     };
-  }, [cart, activeTable, tables, menuRecipes, clearCart, addToast]);
+  }, [
+    cart, activeTable, tables, tableSessions, menuItems, orders, settings, menuRecipes,
+    setOrders, setOrderItems, clearCart, addToast,
+  ]);
 
   // Kitchen actions
   const startCooking = useCallback((orderId) => {
+    const startedAt = new Date().toISOString();
     setKitchenOrders(prev => prev.map(o => {
       if (o.id === orderId) {
         return {
           ...o,
           status: 'cooking',
-          startedAt: o.startedAt || new Date(),
+          startedAt: o.startedAt || startedAt,
           items: o.items.map(i => i.status === 'cancelled' ? i : { ...i, status: 'cooking' }),
         };
       }
       return o;
     }));
+    setOrders(prev => prev.map(order => order.id === orderId
+      ? { ...order, status: 'cooking', startedAt: order.startedAt || startedAt, items: order.items.map(item => item.status === 'cancelled' ? item : { ...item, status: 'cooking' }) }
+      : order));
+    setOrderItems(prev => prev.map(item => item.orderId === orderId && item.status !== 'cancelled'
+      ? { ...item, status: 'cooking' }
+      : item));
     // Update table order status
     const order = kitchenOrders.find(o => o.id === orderId);
     if (order) {
@@ -484,10 +853,10 @@ export const RestaurantProvider = ({ children }) => {
       }));
     }
     addToast(`👨‍🍳 Bắt đầu chế biến phiếu ${orderId}`, 'info');
-  }, [kitchenOrders, addToast]);
+  }, [kitchenOrders, addToast, setOrders, setOrderItems]);
 
   const completeOrder = useCallback((orderId) => {
-    const completedAt = new Date();
+    const completedAt = new Date().toISOString();
     const order = kitchenOrders.find(o => o.id === orderId);
     if (!order || order.status === 'ready' || order.status === 'cancelled') return;
 
@@ -502,6 +871,15 @@ export const RestaurantProvider = ({ children }) => {
       }
       return o;
     }));
+    setOrders(prev => prev.map(item => item.id === orderId ? {
+      ...item,
+      status: 'ready',
+      completedAt,
+      items: item.items.map(entry => entry.status === 'cancelled' ? entry : { ...entry, status: 'ready' }),
+    } : item));
+    setOrderItems(prev => prev.map(item => item.orderId === orderId && item.status !== 'cancelled'
+      ? { ...item, status: 'ready' }
+      : item));
     const activeItems = order.items.filter(i => i.status !== 'cancelled');
     setTables(prev => prev.map(t => t.id === order.tableId ? {
       ...t,
@@ -517,11 +895,20 @@ export const RestaurantProvider = ({ children }) => {
       completedAt,
     }, ...prev].slice(0, 100));
     addToast(`🔔 Phiếu ${orderId} hoàn thành! Phục vụ bưng món.`, 'success');
-  }, [kitchenOrders, addToast]);
+  }, [kitchenOrders, addToast, setOrders, setOrderItems]);
 
   const markServed = useCallback((orderId) => {
     const order = kitchenOrders.find(o => o.id === orderId);
     setKitchenOrders(prev => prev.filter(o => o.id !== orderId));
+    setOrders(prev => prev.map(item => item.id === orderId ? {
+      ...item,
+      status: 'served',
+      servedAt: new Date().toISOString(),
+      items: item.items.map(entry => entry.status === 'cancelled' ? entry : { ...entry, status: 'served' }),
+    } : item));
+    setOrderItems(prev => prev.map(item => item.orderId === orderId && item.status !== 'cancelled'
+      ? { ...item, status: 'served' }
+      : item));
     if (order) {
       const activeItems = order.items.filter(i => i.status !== 'cancelled');
       setTables(prev => prev.map(t => t.id === order.tableId ? {
@@ -532,7 +919,72 @@ export const RestaurantProvider = ({ children }) => {
       } : t));
     }
     addToast(`🍽️ Món đã được phục vụ tới bàn!`, 'success');
-  }, [kitchenOrders, addToast]);
+  }, [kitchenOrders, addToast, setOrders, setOrderItems]);
+
+  const approveOrder = useCallback(orderId => {
+    const order = orders.find(item => item.id === orderId);
+    if (!order || order.status !== 'awaiting_approval') return false;
+    const update = item => item.id === orderId ? {
+      ...item,
+      status: 'pending',
+      approvedAt: new Date().toISOString(),
+      items: item.items.map(entry => entry.status === 'awaiting_approval' ? { ...entry, status: 'pending' } : entry),
+    } : item;
+    setOrders(previous => previous.map(update));
+    setKitchenOrders(previous => previous.map(update));
+    setOrderItems(previous => previous.map(item => item.orderId === orderId && item.status === 'awaiting_approval'
+      ? { ...item, status: 'pending' }
+      : item));
+    addToast(`Đã duyệt đơn ${orderId}, bếp có thể tiếp nhận.`, 'success');
+    return true;
+  }, [orders, setOrders, setKitchenOrders, setOrderItems, addToast]);
+
+  const rejectOrder = useCallback((orderId, reason = 'Không được duyệt') => {
+    const update = item => item.id === orderId ? {
+      ...item,
+      status: 'cancelled',
+      rejectionReason: reason,
+      items: item.items.map(entry => ({ ...entry, status: 'cancelled' })),
+    } : item;
+    setOrders(previous => previous.map(update));
+    setKitchenOrders(previous => previous.filter(item => item.id !== orderId));
+    setOrderItems(previous => previous.map(item => item.orderId === orderId
+      ? { ...item, status: 'cancelled', rejectionReason: reason }
+      : item));
+    setTables(previous => previous.map(table => {
+      const rejected = table.currentOrder.filter(item => item.orderId === orderId);
+      if (!rejected.length) return table;
+      const currentOrder = table.currentOrder.map(item => item.orderId === orderId
+        ? { ...item, status: 'cancelled', rejectionReason: reason }
+        : item);
+      const totalAmount = currentOrder.reduce((sum, item) => {
+        if (item.status === 'cancelled') return sum;
+        const toppings = (item.toppings || []).reduce((value, topping) => value + Number(topping.price || 0), 0);
+        return sum + (Number(item.price || 0) + toppings) * Number(item.quantity || 0);
+      }, 0);
+      return { ...table, currentOrder, totalAmount };
+    }));
+    addToast(`Đã từ chối đơn ${orderId}.`, 'warning');
+    return true;
+  }, [setOrders, setKitchenOrders, setOrderItems, setTables, addToast]);
+
+  const updateOrderItemStatus = useCallback((orderId, itemId, status) => {
+    const allowed = ['pending', 'cooking', 'ready', 'served', 'cancelled'];
+    if (!allowed.includes(status)) throw new Error(`Invalid order item status: ${status}`);
+    const updateItems = items => items.map(item => (
+      item.id === itemId && (!item.orderId || item.orderId === orderId) ? { ...item, status } : item
+    ));
+    setOrderItems(updateItems);
+    setOrders(previous => previous.map(order => order.id !== orderId ? order : {
+      ...order,
+      items: updateItems(order.items),
+    }));
+    setKitchenOrders(previous => previous.map(order => order.id !== orderId ? order : {
+      ...order,
+      items: updateItems(order.items),
+    }));
+    return true;
+  }, [setOrderItems, setOrders, setKitchenOrders]);
 
   const returnKitchenItem = useCallback((orderId, itemId, reason) => {
     const order = kitchenOrders.find(o => o.id === orderId);
@@ -542,22 +994,31 @@ export const RestaurantProvider = ({ children }) => {
       addToast('Không thể ghi nhận trả món. Kiểm tra món và lý do rồi thử lại.', 'error');
       return false;
     }
+    const returnedAt = new Date().toISOString();
 
     setKitchenOrders(prev => prev.map(o => o.id !== orderId ? o : {
       ...o,
       status: o.items.every(i => i.id === itemId || i.status === 'cancelled') ? 'cancelled' : o.status,
       items: o.items.map(i => i.id === itemId
-        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt: new Date() }
+        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt }
         : i),
     }));
+    const updateReturnedItem = item => item.id === itemId
+      ? { ...item, status: 'cancelled', returnReason: cleanReason, returnedAt }
+      : item;
+    setOrders(prev => prev.map(current => current.id !== orderId ? current : {
+      ...current,
+      items: current.items.map(updateReturnedItem),
+    }));
+    setOrderItems(prev => prev.map(item => item.orderId === orderId ? updateReturnedItem(item) : item));
     setTables(prev => prev.map(t => {
       if (t.id !== order.tableId) return t;
       const currentOrder = t.currentOrder.map(i => i.id === itemId
-        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt: new Date() }
+        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt }
         : i.orderId === orderId && i.name === targetItem.name && i.size === targetItem.size && i.note === targetItem.note
-        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt: new Date() }
+        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt }
         : !i.orderId && i.name === targetItem.name && i.size === targetItem.size && i.note === targetItem.note
-        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt: new Date() }
+        ? { ...i, status: 'cancelled', returnReason: cleanReason, returnedAt }
         : i);
       const totalAmount = currentOrder.reduce((sum, item) => {
         if (item.status === 'cancelled') return sum;
@@ -569,40 +1030,48 @@ export const RestaurantProvider = ({ children }) => {
     addAuditLog('Trả / Hủy món tại bếp', `${targetItem.name} · ${order.tableName} · Lý do: ${cleanReason}`);
     addToast(`↩️ Đã ghi nhận trả món ${targetItem.name}: ${cleanReason}`, 'warning');
     return true;
-  }, [kitchenOrders, addAuditLog, addToast]);
+  }, [kitchenOrders, addAuditLog, addToast, setOrders, setOrderItems]);
 
   // POS table management
   const requestAttention = useCallback((tableId, type) => {
     setTables(prev => prev.map(t =>
       t.id === tableId ? { ...t, status: 'attention', attentionType: type } : t
     ));
+    const request = {
+      id: createId(),
+      tableId,
+      type,
+      status: 'open',
+      createdAt: new Date().toISOString(),
+    };
+    setServiceRequests(previous => [request, ...previous]);
     if (type === 'waiter') addToast(`🙋 Bàn ${tableId} gọi phục vụ!`, 'warning');
     if (type === 'payment') addToast(`💳 Bàn ${tableId} yêu cầu thanh toán!`, 'warning');
-  }, [addToast]);
+  }, [setTables, setServiceRequests, addToast]);
 
   const clearAttention = useCallback((tableId) => {
     setTables(prev => prev.map(t =>
       t.id === tableId ? { ...t, status: 'occupied', attentionType: null } : t
     ));
-  }, []);
+  }, [setTables]);
 
   const checkoutTable = useCallback((tableId, discount = 0, paymentMethod = 'cash', promoCode = '') => {
     const table = tables.find(t => t.id === tableId);
     if (!table) return;
     const subtotal = table.totalAmount;
     const discountAmount = Math.round(subtotal * (discount / 100));
-    const vat = Math.round((subtotal - discountAmount) * 0.08);
-    const totalBeforeRounding = subtotal - discountAmount + vat;
-    const total = roundToNearestThousand(totalBeforeRounding);
+    const discountedSubtotal = subtotal - discountAmount;
+    const serviceFee = Math.round(discountedSubtotal * (Number(settings.serviceFeePercent) || 0) / 100);
+    const vat = Math.round((discountedSubtotal + serviceFee) * (Number(settings.vatRate) || 0) / 100);
+    const totalBeforeRounding = discountedSubtotal + serviceFee + vat;
+    const total = roundToNearestThousand(totalBeforeRounding, settings.roundingUnit);
     const roundingAdjustment = total - totalBeforeRounding;
     const now = new Date();
-    const invoiceNumber = invoices.reduce((max, invoice) => {
-      const match = String(invoice.id).match(/-(\d+)$/);
-      return Math.max(max, match ? Number(match[1]) : 0);
-    }, 0) + 1;
+    const session = tableSessions.find(item => item.tableId === tableId && item.status === 'open');
 
     const newInvoice = {
-      id: `HD-${now.getFullYear()}-${String(invoiceNumber).padStart(3, '0')}`,
+      id: createSequentialId('invoice', invoices, now),
+      tableSessionId: session?.id || table.tableSessionId || null,
       tableName: table.name,
       cashierName: currentStaff?.name || 'Thu ngân',
       items: table.currentOrder.filter(it => it.status !== 'cancelled').map(it => ({ ...it })),
@@ -610,15 +1079,39 @@ export const RestaurantProvider = ({ children }) => {
       discountPercent: discount,
       discountCode: promoCode || (discount > 0 ? `GIAM${discount}` : ''),
       discountAmount,
+      serviceFeePercent: Number(settings.serviceFeePercent) || 0,
+      serviceFee,
       vat,
       roundingAdjustment,
       total,
       paymentMethod,
       status: 'paid',
       refundReason: '',
-      createdAt: now,
+      createdAt: now.toISOString(),
     };
     setInvoices(prev => [newInvoice, ...prev]);
+    setPayments(previous => [{
+      id: createId(),
+      invoiceId: newInvoice.id,
+      amount: total,
+      method: paymentMethod,
+      status: 'paid',
+      paidAt: now.toISOString(),
+    }, ...previous]);
+    if (paymentMethod === 'cash') {
+      setCashMovements(previous => [{
+        id: createId(),
+        type: 'sale',
+        amount: total,
+        invoiceId: newInvoice.id,
+        createdAt: now.toISOString(),
+      }, ...previous]);
+    }
+    setTableSessions(previous => previous.map(item => (
+      item.tableId === tableId && item.status === 'open'
+        ? { ...item, status: 'closed', closedAt: now.toISOString(), token: null }
+        : item
+    )));
 
     setStaffAccounts(prev => prev.map(s =>
       s.name === (currentStaff?.name || '') ? { ...s, revenueGenerated: (s.revenueGenerated || 0) + total } : s
@@ -629,17 +1122,17 @@ export const RestaurantProvider = ({ children }) => {
     setTables(prev => prev.map(t =>
       t.id === tableId ? {
         ...t,
-        status: 'available',
+        status: 'cleaning',
         currentOrder: [],
         totalAmount: 0,
-        seatTime: null,
+        tableSessionId: null,
         attentionType: null,
       } : t
     ));
 
     addToast(`💰 Thanh toán ${table.name} (${newInvoice.id}) thành công! ${new Intl.NumberFormat('vi-VN').format(total)}đ`, 'success', 5000);
-    return { subtotal, discountAmount, vat, roundingAdjustment, total, paymentMethod, invoice: newInvoice };
-  }, [tables, invoices, currentStaff, addAuditLog, addToast]);
+    return { subtotal, discountAmount, serviceFee, vat, roundingAdjustment, total, paymentMethod, invoice: newInvoice };
+  }, [tables, invoices, tableSessions, currentStaff, settings, addAuditLog, addToast, setInvoices, setPayments, setCashMovements, setTableSessions, setStaffAccounts, setTables]);
 
   const addItemToTable = useCallback((tableId, item) => {
     setTables(prev => prev.map(t => {
@@ -668,8 +1161,8 @@ export const RestaurantProvider = ({ children }) => {
   }, []);
 
   const addBooking = useCallback((booking) => {
-    const code = `BK-${String(bookings.length + 1).padStart(3, '0')}-${booking.name.split(' ').pop().toUpperCase()}`;
-    const newBooking = { ...booking, id: `BK${String(bookings.length + 1).padStart(3, '0')}`, code, status: 'confirmed' };
+    const code = createSequentialId('booking', bookings);
+    const newBooking = { ...booking, id: code, code, status: 'confirmed', createdAt: new Date().toISOString() };
     setBookings(prev => [...prev, newBooking]);
     if (booking.tableId) {
       setTables(prev => prev.map(t =>
@@ -905,12 +1398,25 @@ export const RestaurantProvider = ({ children }) => {
       return null;
     }
     const targetTableId = bk.tableId || Number(fallbackTableId) || 1;
+    const session = {
+      id: createId(),
+      tableId: targetTableId,
+      guestCount: Number(bk.adults || 0) + Number(bk.children || 0) || 1,
+      openedAt: new Date().toISOString(),
+      openCode: String(Math.floor(1000 + Math.random() * 9000)),
+      token: createId(),
+      expiresAt: new Date(Date.now() + Math.max(1, Number(settings.qrTokenTtlHours) || 12) * 3600000).toISOString(),
+      status: 'open',
+    };
+    setTableSessions(previous => [...previous, session]);
     setBookings(prev => prev.map(b => b.id === bk.id ? { ...b, status: 'checked_in', tableId: targetTableId } : b));
     setTables(prev => prev.map(t =>
       t.id === targetTableId ? {
         ...t,
         status: 'occupied',
         seatTime: new Date(),
+        tableSessionId: session.id,
+        guestCount: session.guestCount,
         reservedBy: bk.name,
         reservedTime: bk.time,
       } : t
@@ -918,7 +1424,7 @@ export const RestaurantProvider = ({ children }) => {
     addAuditLog('Check-in đặt bàn', `Khách ${bk.name} (${bk.code}) nhận Bàn ${targetTableId}`);
     addToast(`🎉 Check-in thành công khách ${bk.name} vào Bàn ${targetTableId}!`, 'success');
     return bk;
-  }, [bookings, addAuditLog, addToast]);
+  }, [bookings, settings.qrTokenTtlHours, setTableSessions, setBookings, setTables, addAuditLog, addToast]);
 
   // Hoàn tiền / Hủy hóa đơn (yêu cầu lý do)
   const refundInvoice = useCallback((invoiceId, reason) => {
@@ -927,9 +1433,12 @@ export const RestaurantProvider = ({ children }) => {
     setInvoices(prev => prev.map(i =>
       i.id === invoiceId ? { ...i, status: 'refunded', refundReason: reason, refundedAt: new Date() } : i
     ));
+    setPayments(prev => prev.map(payment => payment.invoiceId === invoiceId
+      ? { ...payment, status: 'refunded', refundedAt: new Date().toISOString() }
+      : payment));
     addAuditLog('Hủy / Hoàn tiền hóa đơn', `${invoiceId} (${inv.tableName}) - ${inv.total}đ · Lý do: ${reason}`);
     addToast(`↩️ Đã hủy & hoàn tiền hóa đơn ${invoiceId}`, 'warning');
-  }, [invoices, addAuditLog, addToast]);
+  }, [invoices, setInvoices, setPayments, addAuditLog, addToast]);
 
   // Kết ca thu ngân
   const openShift = useCallback((openingCash, cashierName) => {
@@ -950,9 +1459,10 @@ export const RestaurantProvider = ({ children }) => {
     const paidInvoices = invoices.filter(i =>
       i.status === 'paid' && new Date(i.createdAt).getTime() >= shiftOpenedAt
     );
-    const cashSales = paidInvoices.filter(i => i.paymentMethod === 'cash').reduce((s, i) => s + i.total, 0);
-    const transferSales = paidInvoices.filter(i => i.paymentMethod === 'transfer').reduce((s, i) => s + i.total, 0);
-    const cardSales = paidInvoices.filter(i => i.paymentMethod === 'card').reduce((s, i) => s + i.total, 0);
+    const sales = selectRevenueByPaymentMethod(paidInvoices, payments);
+    const cashSales = sales.cash;
+    const transferSales = sales.transfer;
+    const cardSales = sales.card;
     const expectedCash = shiftState.openingCash + cashSales;
     const diff = Number(countedCash) - expectedCash;
 
@@ -973,7 +1483,7 @@ export const RestaurantProvider = ({ children }) => {
     addAuditLog('Chốt ca thu ngân', `${shiftState.shiftId} · Thực đếm: ${countedCash}đ · Chênh lệch: ${diff}đ`);
     addToast('🧾 Đã chốt ca thu ngân & lưu biên bản đối soát!', 'success');
     return record;
-  }, [invoices, shiftState, addAuditLog, addToast]);
+  }, [invoices, payments, shiftState, addAuditLog, addToast]);
 
   // Sơ đồ bàn CRUD & Kéo thả sắp xếp
   const addTable = useCallback(({ name, capacity, area }) => {
@@ -1103,11 +1613,84 @@ export const RestaurantProvider = ({ children }) => {
     addToast(`📨 Đã gửi tin nhắn khuyến mãi Zalo/SMS tới ${targetCount} thành viên!`, 'success');
   }, [addAuditLog, addToast]);
 
+  const storeSnapshot = useMemo(() => ({
+    schemaVersion: STORE_VERSION,
+    updatedAt: new Date().toISOString(),
+    state: {
+      menuItems,
+      tables,
+      tableSessions,
+      orders,
+      orderItems,
+      kitchenOrders,
+      invoices,
+      payments,
+      reservations: bookings,
+      bookings,
+      serviceRequests,
+      shifts,
+      shiftState,
+      shiftHistory,
+      cashMovements,
+      promotions,
+      staff: staffAccounts,
+      auditLogs,
+      settings,
+    },
+  }), [
+    menuItems, tables, tableSessions, orders, orderItems, kitchenOrders, invoices, payments,
+    bookings, serviceRequests, shifts, shiftState, shiftHistory, cashMovements, promotions,
+    staffAccounts, auditLogs, settings,
+  ]);
+
+  useEffect(() => {
+    try {
+      const snapshotKey = `${STORAGE_PREFIX}snapshot`;
+      if (!window.localStorage.getItem(snapshotKey)) {
+        window.localStorage.setItem(snapshotKey, JSON.stringify(storeSnapshot));
+      }
+    } catch (error) {
+      console.warn('Could not persist the complete POS store snapshot.', error);
+    }
+  }, [storeSnapshot]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORE_VERSION_KEY, String(STORE_VERSION));
+    } catch (error) {
+      console.warn('Could not update POS store version metadata.', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    configureRestaurantApi({
+      getMenu: async () => menuItems,
+      getTables: async () => tables,
+      getOrders: async () => orders,
+      createOrder: async options => submitOrder(options),
+      updateOrderItemStatus: async (...args) => updateOrderItemStatus(...args),
+      openTable: async (...args) => openTable(...args),
+      closeTable: async (...args) => closeTable(...args),
+      checkoutTable: async (...args) => checkoutTable(...args),
+    });
+  }, [menuItems, tables, orders, submitOrder, updateOrderItemStatus, openTable, closeTable, checkoutTable]);
+
   const value = {
     tables,
     setTables,
     bookings,
+    reservations,
     kitchenOrders,
+    orders,
+    orderItems,
+    tableSessions,
+    activeTableSession,
+    payments,
+    serviceRequests,
+    cashMovements,
+    settings,
+    updateSettings,
+    loadSampleData,
     kitchenHistory,
     toasts,
     addToast,
@@ -1117,8 +1700,18 @@ export const RestaurantProvider = ({ children }) => {
     cart,
     addToCart,
     updateCartItem,
+    refreshCartPrice,
     clearCart,
     submitOrder,
+    openTable,
+    closeTable,
+    markTableClean,
+    toggleTableLock,
+    validateTableAccess,
+    enterTableByOpenCode,
+    approveOrder,
+    rejectOrder,
+    updateOrderItemStatus,
     startCooking,
     completeOrder,
     markServed,
@@ -1174,6 +1767,7 @@ export const RestaurantProvider = ({ children }) => {
     refundInvoice,
     shiftState,
     shiftHistory,
+    shifts,
     openShift,
     closeShift,
     ingredients,

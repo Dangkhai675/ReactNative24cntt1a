@@ -6,32 +6,22 @@ import {
   Maximize, Minimize, Monitor
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
+import { formatVietnamTime } from '../utils/restaurantSelectors';
 
 // Hook đếm thời gian chờ thực tế và xác định mức độ khẩn cấp (FIFO Urgency)
-const useTimer = (createdAt) => {
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    const update = () => {
-      setElapsed(Math.floor((Date.now() - new Date(createdAt)) / 1000));
-    };
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, [createdAt]);
-
+const getTimer = (createdAt, now) => {
+  const elapsed = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 1000));
   const minutes = Math.floor(elapsed / 60);
   const seconds = elapsed % 60;
   const display = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
-  // Cảnh báo màu sắc: < 10p: Xanh | 10-15p: Vàng | > 15p: Đỏ nhấp nháy (Trễ quy định)
   const urgency = minutes >= 15 ? 'critical' : minutes >= 10 ? 'warning' : 'normal';
 
   return { display, urgency, minutes };
 };
 
-const TimerDisplay = ({ createdAt }) => {
-  const { display, urgency, minutes } = useTimer(createdAt);
+const TimerDisplay = ({ createdAt, now }) => {
+  const { display, urgency } = getTimer(createdAt, now);
   const configs = {
     normal: {
       color: 'text-emerald-200 bg-emerald-950/60 border-emerald-500/40',
@@ -83,7 +73,7 @@ const KOTPrintModal = ({ order, isOpen, onClose }) => {
             <span>PHIẾU #{order.id}</span>
           </div>
           <div className="flex justify-between text-[10px] text-gray-500 mt-0.5">
-            <span>Giờ gọi: {new Date(order.createdAt).toLocaleTimeString('vi-VN')}</span>
+            <span>Giờ gọi: {formatVietnamTime(order.createdAt)}</span>
             <span>Khách: {order.customerName || 'Tại bàn'}</span>
           </div>
         </div>
@@ -114,7 +104,7 @@ const KOTPrintModal = ({ order, isOpen, onClose }) => {
         </div>
 
         <div className="text-center text-[10px] text-gray-400 mb-4">
-          Máy in nhiệt EPSON KOT 80mm · In lúc {new Date().toLocaleTimeString('vi-VN')}
+          Máy in nhiệt EPSON KOT 80mm · In lúc {formatVietnamTime(new Date())}
         </div>
 
         <div className="no-print flex gap-2 font-sans">
@@ -223,8 +213,8 @@ const OutOfStockModal = ({ isOpen, onClose, menuItems, onToggleSoldOut }) => {
 };
 
 // ============= THẺ PHIẾU GỌI MÓN (KDS TICKET CARD) =============
-const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, onReturnItem, activeStation }) => {
-  const { urgency } = useTimer(order.createdAt);
+const KDSCard = ({ order, now, onStartCooking, onComplete, onMarkServed, onPrintKOT, onReturnItem, activeStation }) => {
+  const { urgency } = getTimer(order.createdAt, now);
   const [returnItem, setReturnItem] = useState(null);
   const [returnReason, setReturnReason] = useState('');
   const [itemStatuses, setItemStatuses] = useState(
@@ -250,7 +240,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
   };
 
   const statusBadge = {
-    pending: { bg: 'bg-amber-500/20 border-amber-500/40 text-amber-300', label: '⏳ Chờ xác nhận' },
+    pending: { bg: 'bg-amber-500/20 border-amber-500/40 text-amber-300', label: '⏳ Chờ chế biến' },
     cooking: { bg: 'bg-orange-500/20 border-orange-500/40 text-orange-300', label: '🔥 Đang chế biến' },
     ready: { bg: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300', label: '✅ Sẵn sàng phục vụ' },
   };
@@ -276,7 +266,7 @@ const KDSCard = ({ order, onStartCooking, onComplete, onMarkServed, onPrintKOT, 
           </div>
 
           <div className="flex flex-col items-end gap-1.5">
-            <TimerDisplay createdAt={order.createdAt} />
+            <TimerDisplay createdAt={order.createdAt} now={now} />
             <button
               onClick={() => onPrintKOT(order)}
               className="min-h-11 px-3 text-xs text-gray-200 hover:text-white bg-white/5 hover:bg-white/15 rounded-lg flex items-center gap-1 transition-all"
@@ -440,6 +430,7 @@ const KitchenDisplay = () => {
 
   // 1. Phân tách trạm: 'all' | 'kitchen' (Bếp món ăn) | 'bar' (Quầy nước)
   const [stationFilter, setStationFilter] = useState('all');
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [showBatchSummary, setShowBatchSummary] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const audioContextRef = useRef(null);
@@ -454,6 +445,25 @@ const KitchenDisplay = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const wakeLockRef = useRef(null);
+
+  useEffect(() => {
+    let interval = null;
+    const syncClock = () => {
+      if (interval !== null) window.clearInterval(interval);
+      interval = null;
+      if (document.visibilityState === 'visible') {
+        setClockNow(Date.now());
+        interval = window.setInterval(() => setClockNow(Date.now()), 1000);
+      }
+    };
+
+    syncClock();
+    document.addEventListener('visibilitychange', syncClock);
+    return () => {
+      if (interval !== null) window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncClock);
+    };
+  }, []);
 
   useEffect(() => {
     const updateFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -573,7 +583,7 @@ const KitchenDisplay = () => {
 
   // Lọc theo trạm và trạng thái
   const filteredOrders = sortedOrders.filter(o => {
-    if (o.status === 'cancelled') return false;
+    if (o.status === 'cancelled' || o.status === 'awaiting_approval') return false;
     const matchStatus = statusFilter === 'all' || o.status === statusFilter;
     if (!matchStatus) return false;
 
@@ -587,7 +597,7 @@ const KitchenDisplay = () => {
   });
 
   const counts = {
-    all: kitchenOrders.filter(o => o.status !== 'cancelled').length,
+    all: kitchenOrders.filter(o => o.status !== 'cancelled' && o.status !== 'awaiting_approval').length,
     pending: kitchenOrders.filter(o => o.status === 'pending').length,
     cooking: kitchenOrders.filter(o => o.status === 'cooking').length,
     ready: kitchenOrders.filter(o => o.status === 'ready').length,
@@ -620,7 +630,7 @@ const KitchenDisplay = () => {
   };
 
   const now = new Date();
-  const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const timeStr = formatVietnamTime(now);
 
   return (
     <div className="min-h-screen pb-36 sm:pb-16 text-white" style={{ background: '#1A1714' }}>
@@ -752,7 +762,7 @@ const KitchenDisplay = () => {
           <div className="absolute -left-10 -bottom-10 w-32 h-32 bg-orange-500/10 rounded-full blur-2xl pointer-events-none" />
           
           <div className="flex items-center gap-3 z-10">
-            <div className="w-10 h-10 rounded-2xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 font-black animate-pulse-glow flex-shrink-0 text-lg">
+            <div className="w-10 h-10 rounded-2xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 font-black flex-shrink-0 text-lg">
               🍳
             </div>
             <div>
@@ -850,6 +860,7 @@ const KitchenDisplay = () => {
                         <KDSCard
                           key={order.id}
                           order={order}
+                          now={clockNow}
                           activeStation={stationFilter}
                           onStartCooking={startCooking}
                           onComplete={completeOrder}

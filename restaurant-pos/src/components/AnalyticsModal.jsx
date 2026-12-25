@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getLocalDateKey } from '../data/mockData';
-import Modal from './ui/Modal';
+import { getVietnamHour, getVietnamPeriodBounds, VN_TIME_ZONE } from '../utils/restaurantSelectors';
+import Modal, { useModalPresence } from './ui/Modal';
 import Button from './ui/Button';
 
 const PERIODS = {
@@ -14,28 +15,13 @@ const PERIODS = {
   month: { label: 'Tháng này' },
 };
 
-const getPeriodBounds = (period, now = new Date()) => {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (period === 'week') {
-    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  } else if (period === 'month') {
-    start.setDate(1);
-  }
-
-  const previousStart = new Date(start);
-  if (period === 'day') previousStart.setDate(previousStart.getDate() - 1);
-  else if (period === 'week') previousStart.setDate(previousStart.getDate() - 7);
-  else previousStart.setMonth(previousStart.getMonth() - 1);
-
-  return { start, end: now, previousStart, previousEnd: start };
-};
-
 const AnalyticsModal = ({ isOpen, onClose }) => {
   const { invoices, tables, staffAccounts, menuItems, ingredients, addToast } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const [activeTab, setActiveTab] = useState('hourly'); // 'hourly' | 'staff' | 'margin' | 'inventory'
   const [period, setPeriod] = useState('day');
 
-  const bounds = getPeriodBounds(period);
+  const bounds = getVietnamPeriodBounds(period);
   const paidInRange = invoices.filter(invoice => {
     const createdAt = new Date(invoice.createdAt).getTime();
     return invoice.status === 'paid' && createdAt >= bounds.start.getTime() && createdAt <= bounds.end.getTime();
@@ -52,10 +38,15 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
     const totals = new Map();
     paidInRange.forEach(invoice => {
       const date = new Date(invoice.createdAt);
-      const key = period === 'day' ? date.getHours() : getLocalDateKey(date);
+      const vietnamHour = getVietnamHour(date);
+      const key = period === 'day' ? vietnamHour : getLocalDateKey(date);
       const label = period === 'day'
-        ? `${String(date.getHours()).padStart(2, '0')}:00`
-        : date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+        ? `${String(vietnamHour).padStart(2, '0')}:00`
+        : new Intl.DateTimeFormat('vi-VN', {
+          timeZone: VN_TIME_ZONE,
+          day: '2-digit',
+          month: '2-digit',
+        }).format(date);
       const bucket = totals.get(key) || { key, label, revenue: 0 };
       bucket.revenue += Number(invoice.total || 0);
       totals.set(key, bucket);
@@ -93,7 +84,7 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
     })).filter(staff => staff.periodRevenue > 0);
   }, [paidInRange, staffAccounts]);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   // Tính biên lợi nhuận giả lập theo giá bán & chi phí nguyên liệu ước tính
   const marginItems = menuItems
@@ -172,7 +163,7 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
               revenueChange === null ? 'text-gray-500 bg-gray-100' : revenueChange < 0 ? 'text-red-700 bg-red-50' : 'text-emerald-700 bg-emerald-50'
             }`}>
               {revenueChange === null
-                ? 'Chưa có dữ liệu kỳ trước'
+                ? '—'
                 : `${revenueChange >= 0 ? '↑' : '↓'} ${Math.abs(revenueChange).toFixed(1)}% so với kỳ trước`}
             </span>
           </div>

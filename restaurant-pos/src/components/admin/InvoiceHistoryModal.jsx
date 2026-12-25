@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { X, Receipt, Search, Printer, RotateCcw, Lock } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
+import { formatVietnamDateTime, getVietnamDateKey } from '../../utils/restaurantSelectors';
 import ManagerPinModal from './ManagerPinModal';
-import Modal from '../ui/Modal';
+import Modal, { useModalPresence } from '../ui/Modal';
 import Badge from '../ui/Badge';
 
 const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
   const { invoices, refundInvoice, addToast } = useRestaurant();
+  const isPresent = useModalPresence(isOpen);
   const [query, setQuery] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -15,12 +17,12 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
   const [refundTargetId, setRefundTargetId] = useState(null);
   const [showPinModal, setShowPinModal] = useState(false);
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const filtered = invoices.filter(inv => {
     const q = query.trim().toLowerCase();
     const matchQ = !q || inv.id.toLowerCase().includes(q) || inv.tableName.toLowerCase().includes(q) || (inv.cashierName || '').toLowerCase().includes(q);
-    const invDate = new Date(inv.createdAt).toISOString().slice(0, 10);
+    const invDate = getVietnamDateKey(inv.createdAt);
     const matchDate = !dateFilter || invDate === dateFilter;
     return matchQ && matchDate;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -103,7 +105,7 @@ const InvoiceHistoryModal = ({ isOpen, onClose, isManager }) => {
                     <span className="font-black text-dark-900">{formatPrice(inv.total)}</span>
                   </div>
                   <div className="text-[11px] text-gray-500 mt-0.5">
-                    {new Date(inv.createdAt).toLocaleString('vi-VN')} · {inv.paymentMethod === 'cash' ? '💵 Tiền mặt' : inv.paymentMethod === 'transfer' ? '📱 VietQR' : '💳 Thẻ'}
+                    {formatVietnamDateTime(inv.createdAt)} · {inv.paymentMethod === 'cash' ? '💵 Tiền mặt' : inv.paymentMethod === 'transfer' ? '📱 VietQR' : '💳 Thẻ'}
                   </div>
                 </div>
               ))

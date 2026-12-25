@@ -3,6 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
+try {
+  if (localStorage.getItem('restaurant-pos:reduce-motion') === 'true') {
+    document.documentElement.classList.add('reduce-motion');
+  }
+} catch (error) {
+  console.warn('Could not load motion preference.', error);
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

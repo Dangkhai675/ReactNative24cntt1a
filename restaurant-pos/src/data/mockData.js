@@ -1,4 +1,5 @@
 // Mock data for the Smart Restaurant POS system
+import { formatVnd, roundVnd, getVietnamDateKey, formatVietnamTime } from '../utils/restaurantSelectors';
 
 export const MENU_CATEGORIES = [
   { id: 'all', name: 'Tất cả', icon: '🍽️' },
@@ -362,22 +363,14 @@ export const TIME_SLOTS = [
 ];
 
 export const formatPrice = (price) => {
-  return new Intl.NumberFormat('vi-VN').format(price) + 'đ';
+  return formatVnd(price);
 };
 
-export const roundToNearestThousand = (amount) => Math.round(Number(amount || 0) / 1000) * 1000;
+export const roundToNearestThousand = (amount, unit = 1000) => roundVnd(amount, unit);
 
-export const getLocalDateKey = (value) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-};
+export const getLocalDateKey = getVietnamDateKey;
 
-export const formatTime = (date) => {
-  if (!date) return '';
-  const d = new Date(date);
-  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-};
+export const formatTime = formatVietnamTime;
 
 export const getElapsedTime = (date) => {
   if (!date) return '';
@@ -412,31 +405,4 @@ export const RESTAURANT_INFO = {
   accountName: 'NGUYEN DANG KHAI',
 };
 
-export const ANALYTICS_DATA = {
-  hourlyRevenue: [
-    { hour: '10:00', revenue: 450000 },
-    { hour: '11:00', revenue: 1250000 },
-    { hour: '12:00', revenue: 3100000 },
-    { hour: '13:00', revenue: 1850000 },
-    { hour: '14:00', revenue: 620000 },
-    { hour: '17:00', revenue: 1100000 },
-    { hour: '18:00', revenue: 2950000 },
-    { hour: '19:00', revenue: 4800000 },
-    { hour: '20:00', revenue: 3600000 },
-    { hour: '21:00', revenue: 1450000 },
-  ],
-  topSellers: [
-    { id: 1, name: 'Bò Bít Tết Úc Sốt Tiêu Đen', count: 38, revenue: 9500000 },
-    { id: 2, name: 'Lẩu Thái Hải Sản Tom Yum', count: 26, revenue: 8320000 },
-    { id: 3, name: 'Sườn Nướng BBQ Tảng Lớn', count: 22, revenue: 6160000 },
-    { id: 4, name: 'Gỏi Cuốn Tôm Thịt Đặc Biệt', count: 45, revenue: 3825000 },
-    { id: 5, name: 'Trà Đào Cam Sả Tươi', count: 68, revenue: 3060000 },
-  ],
-  inventoryAlerts: [
-    { name: 'Thịt bò Úc Ribeye', current: 3.5, min: 10, unit: 'kg', status: 'critical' },
-    { name: 'Tôm sú tươi sống', current: 2.2, min: 5, unit: 'kg', status: 'warning' },
-    { name: 'Nấm kim châm', current: 4, min: 8, unit: 'gói', status: 'warning' },
-    { name: 'Trà đào túi lọc', current: 15, min: 30, unit: 'gói', status: 'normal' },
-  ],
-};
 

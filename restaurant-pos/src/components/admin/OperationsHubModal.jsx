@@ -6,9 +6,10 @@ import {
 } from 'lucide-react';
 import { useRestaurant } from '../../context/RestaurantContext';
 import { formatPrice } from '../../data/mockData';
-import Modal from '../ui/Modal';
+import Modal, { useModalPresence } from '../ui/Modal';
 
 const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotions' }) => {
+  const isPresent = useModalPresence(isOpen);
   const {
     promotions, addPromotion, togglePromotion, deletePromotion,
     tables, addTable, updateTableInfo, deleteTable, reorderTables,
@@ -46,7 +47,7 @@ const OperationsHubModal = ({ isOpen, onClose, isManager, initialTab = 'promotio
   // CRM state
   const [crmMessage, setCrmMessage] = useState('🎉 Vị Ngon gửi tặng quý khách mã VIP20 giảm 20% cho bữa tối cuối tuần!');
 
-  if (!isOpen) return null;
+  if (!isPresent) return null;
 
   const tabs = [
     { id: 'promotions', label: 'Khuyến mãi', icon: <Tag className="w-3.5 h-3.5" /> },
