@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   TrendingUp, AlertTriangle, ShieldCheck, X, Flame, Clock,
-  Users, Download, DollarSign
+  Users, Download, DollarSign, Star
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getLocalDateKey } from '../data/mockData';
@@ -16,7 +16,7 @@ const PERIODS = {
 };
 
 const AnalyticsModal = ({ isOpen, onClose }) => {
-  const { invoices, tables, staffAccounts, menuItems, ingredients, addToast } = useRestaurant();
+  const { invoices, tables, staffAccounts, menuItems, ingredients, privateReviews = [], addToast } = useRestaurant();
   const isPresent = useModalPresence(isOpen);
   const [activeTab, setActiveTab] = useState('hourly'); // 'hourly' | 'staff' | 'margin' | 'inventory'
   const [period, setPeriod] = useState('day');
@@ -219,6 +219,14 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-500" /> Cảnh báo kho ({ingredients.filter(i => i.stock <= i.min).length})
           </button>
+          <button
+            onClick={() => setActiveTab('reviews')}
+            className={`pb-2 border-b-2 whitespace-nowrap flex items-center gap-1.5 ${
+              activeTab === 'reviews' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500'
+            }`}
+          >
+            <Star className="w-3.5 h-3.5 text-amber-500" /> Đánh giá khách ({privateReviews.length})
+          </button>
         </div>
 
         {/* Nội dung Tab */}
@@ -330,6 +338,46 @@ const AnalyticsModal = ({ isOpen, onClose }) => {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {activeTab === 'reviews' && (
+            <div className="space-y-3">
+              {privateReviews.length === 0 ? (
+                <p className="text-center text-gray-400 py-8 text-xs">Chưa có đánh giá hoặc góp ý riêng nào từ khách hàng.</p>
+              ) : (
+                privateReviews.map(rev => (
+                  <div key={rev.id} className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-gray-900">{rev.tableName || 'Khách bàn'}</span>
+                      <span className="font-bold text-amber-600">
+                        🍽️ Món: {rev.foodRating}/5 · 🙋 Phục vụ: {rev.serviceRating}/5
+                      </span>
+                    </div>
+                    {rev.itemRatings?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {rev.itemRatings.map(it => (
+                          <span key={it.itemId} className="rounded-full bg-white border border-gray-200 px-2 py-0.5 text-[11px] font-semibold">
+                            {it.name}: ⭐ {it.rating}/5
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {rev.tags?.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {rev.tags.map(tag => (
+                          <span key={tag} className="rounded-full bg-orange-100 text-orange-800 px-2 py-0.5 text-[10px] font-bold">{tag}</span>
+                        ))}
+                      </div>
+                    )}
+                    {rev.comment && (
+                      <p className="rounded-xl bg-white p-2.5 border border-gray-200 italic text-gray-700">
+                        “{rev.comment}”
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           )}
         </div>

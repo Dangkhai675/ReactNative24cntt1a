@@ -6,6 +6,7 @@ import {
   MENU_ITEMS,
   RESTAURANT_INFO,
 } from './mockData';
+import { DEFAULT_BOOKING_CONFIG } from '../utils/bookingEngine';
 
 const makeId = () => (
   globalThis.crypto?.randomUUID?.()
@@ -109,6 +110,20 @@ export const createSeedData = (now = new Date()) => {
       paidAt: invoice.createdAt,
     })),
     reservations: INITIAL_BOOKINGS.map(booking => ({ ...booking })),
+    bookingHolds: [],
+    blockedSlots: [],
+    bookingWaitlist: [],
+    customerProfiles: LOYALTY_MEMBERS.map(member => ({
+      phone: member.phone,
+      name: member.name,
+      vip: member.tier === 'platinum' || member.tier === 'gold',
+      blacklisted: false,
+      noShowCount: 0,
+      completedCount: member.tier === 'platinum' ? 6 : 2,
+      note: '',
+      history: [],
+    })),
+    bookingNotifications: [],
     serviceRequests: [],
     shifts: [],
     cashMovements: [],
@@ -132,7 +147,18 @@ export const createSeedData = (now = new Date()) => {
       maxOrdersPerTenMinutes: 5,
       maxNoteLength: 200,
       qrTokenTtlHours: 12,
+      customerCancelMinutes: 2,
+      groupOrderSubmitMode: 'anyone',
+      priceIncludesVat: false,
+      bookingConfig: DEFAULT_BOOKING_CONFIG,
     },
+    privateReviews: [],
+    spinRecords: {},
+    splitPayments: {},
+    paymentClaims: [],
+    tableInvoiceInfos: {},
+    tableGroupMembers: {},
+    restockAlerts: [],
     ingredients: [],
     restaurantInfo: { ...RESTAURANT_INFO },
     loyaltyMembers: LOYALTY_MEMBERS.map(member => ({ ...member })),

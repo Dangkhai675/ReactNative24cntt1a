@@ -16,6 +16,9 @@ import CustomerBillModal from '../components/CustomerBillModal';
 import CustomerMemberModal from '../components/CustomerMemberModal';
 import CustomerReviewModal from '../components/CustomerReviewModal';
 import BillSplitter from '../components/BillSplitter';
+import ServiceCallModal from '../components/ServiceCallModal';
+import OrderTrackingModal from '../components/OrderTrackingModal';
+import { removeVietnameseTones, getEstimatedPrepMinutes, getVietnamHour } from '../utils/restaurantSelectors';
 import Modal from '../components/ui/Modal';
 
 const AIRecommender = lazy(() => import('../components/AIRecommender'));
@@ -129,8 +132,22 @@ const HERO_BANNERS = [
   },
 ];
 
-// ============= ITEM CUSTOMIZATION MODAL (MODIFIERS / TOPPINGS / ALLERGENS) =============
-const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false, largeText = false }) => {
+// ============= ITEM CUSTOMIZATION MODAL (MODIFIERS / TOPPINGS / ALLERGENS / PAIRED) =============
+const ItemModal = ({
+  item,
+  allItems = [],
+  kitchenHistory = [],
+  settings = {},
+  isOpen,
+  onClose,
+  onAdd,
+  onQuickAddPaired,
+  onNotifyRestock,
+  hasRestockAlert = false,
+  lang = 'vi',
+  darkMode = false,
+  largeText = false,
+}) => {
   const [selectedSize, setSelectedSize] = useState(item.sizes?.[0] || 'Vừa (M)');
   const [selectedToppings, setSelectedToppings] = useState([]);
   const [sugarLevel, setSugarLevel] = useState('100%');
@@ -141,6 +158,15 @@ const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false
 
   const isDrink = item.category === 'drinks';
   const isSpicy = item.labels?.includes('spicy') || item.category === 'hotpot';
+  const isOut = item.available === false || item.remainingStock === 0;
+  const maxSelectable = item.remainingStock != null ? Math.max(1, Number(item.remainingStock)) : 20;
+  const prepMinutes = getEstimatedPrepMinutes(item.id, allItems, kitchenHistory);
+  const currentVnHour = getVietnamHour(new Date());
+  const availableFromHour = item.availableFrom ? Number(String(item.availableFrom).split(':')[0]) : null;
+  const isBeforeSaleWindow = availableFromHour != null && currentVnHour != null && currentVnHour < availableFromHour;
+  const pairedItems = (item.pairedItemIds || [])
+    .map(id => allItems.find(m => Number(m.id) === Number(id) && m.available !== false))
+    .filter(Boolean);
 
   const defaultToppings = item.toppings?.length > 0 ? item.toppings : [
     { name: 'Nấm kim châm thêm', price: 20000 },
@@ -160,6 +186,7 @@ const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false
   const totalPrice = (item.price + toppingTotal) * quantity;
 
   const handleAdd = () => {
+    if (isOut || isBeforeSaleWindow) return;
     onAdd({
       itemId: item.id,
       name: item.name,
@@ -182,26 +209,89 @@ const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false
       onClose={onClose}
       title={item.name}
       description={item.description}
-      width="520px"
+      width="540px"
       className={darkMode ? 'customer-modal-dark' : 'customer-item-modal'}
       footer={(
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-[var(--text-muted)]">Số lượng</span>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="ui-icon-button" aria-label="Giảm số lượng"><Minus size={18} /></button>
-              <span className="w-8 text-center font-black text-sm tabular-nums">{quantity}</span>
-              <button type="button" onClick={() => setQuantity(q => q + 1)} className="ui-icon-button" aria-label="Tăng số lượng"><Plus size={18} /></button>
-            </div>
-          </div>
-          <button type="button" onClick={handleAdd} className="ui-button ui-button--primary w-full">
-            <Plus size={18} /> Thêm vào giỏ · {formatPrice(totalPrice)}
+        isOut ? (
+          <button
+            type="button"
+            disabled={hasRestockAlert}
+            onClick={() => onNotifyRestock?.(item)}
+            className="ui-button ui-button--secondary w-full"
+          >
+            <Bell size={18} />
+            {hasRestockAlert ? t(lang, 'notifyRestockDone') : t(lang, 'notifyRestock')}
           </button>
-        </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-[var(--text-muted)]">
+                Số lượng {item.remainingStock != null && <span className="text-xs text-rose-600">({t(lang, 'limitedStock')} {item.remainingStock} {t(lang, 'portionUnit')})</span>}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="ui-icon-button" aria-label="Giảm số lượng"><Minus size={18} /></button>
+                <span className="w-8 text-center font-black text-sm tabular-nums">{quantity}</span>
+                <button type="button" onClick={() => setQuantity(q => Math.min(maxSelectable, q + 1))} className="ui-icon-button" aria-label="Tăng số lượng"><Plus size={18} /></button>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isBeforeSaleWindow}
+              onClick={handleAdd}
+              className="ui-button ui-button--primary w-full disabled:opacity-50"
+            >
+              <Plus size={18} />
+              {isBeforeSaleWindow
+                ? `${t(lang, 'availableFromPrefix')} ${item.availableFrom}`
+                : `${t(lang, 'addToCart')} · ${formatPrice(totalPrice)}`}
+            </button>
+          </div>
+        )
       )}
     >
-      <MenuImage src={item.image} alt={item.name} containerClassName="mb-4 rounded-xl" className="h-full w-full object-cover" />
+      <MenuImage
+        src={item.image}
+        alt={item.name}
+        width="100%"
+        height={208}
+        containerClassName="mb-4 rounded-2xl w-full"
+        className="h-full w-full object-cover"
+      />
       <div className="space-y-4">
+          {/* Thông tin nhanh: Thời gian chế biến, Calo, Giá VAT, Giờ bán */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 border border-orange-200 px-2.5 py-1 font-bold text-orange-800">
+              <Clock className="w-3.5 h-3.5" /> {t(lang, 'prepTimeLabel')}: ~{prepMinutes} {t(lang, 'minutesShort')}
+            </span>
+            {item.calories && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 font-bold text-gray-700">
+                🔥 {item.calories} kcal
+              </span>
+            )}
+            {item.availableFrom && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-1 font-bold text-indigo-800">
+                🌙 {t(lang, 'availableFromPrefix')} {item.availableFrom}
+              </span>
+            )}
+            <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 font-bold text-emerald-800">
+              {settings.priceIncludesVat ? t(lang, 'vatIncludedNote') : t(lang, 'vatExcludedNote')}
+            </span>
+          </div>
+
+          {/* Thành phần món */}
+          {item.ingredients?.length > 0 && (
+            <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3 text-xs space-y-1.5">
+              <p className="font-black text-gray-800">🥗 {t(lang, 'ingredientsLabel')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {item.ingredients.map(ing => (
+                  <span key={ing} className="rounded-full bg-white border border-gray-200 px-2.5 py-0.5 font-semibold text-gray-700">
+                    {ing}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Cảnh báo dị ứng & dinh dưỡng */}
           {(item.allergens?.length > 0 || item.calories) && (
             <div className={`rounded-2xl p-3 border text-xs space-y-1.5 ${
@@ -366,92 +456,31 @@ const ItemModal = ({ item, isOpen, onClose, onAdd, lang = 'vi', darkMode = false
               className="w-full min-h-11 px-3.5 py-2.5 rounded-xl border-2 border-gray-200 text-base focus:border-orange-500 outline-none"
             />
           </div>
-      </div>
-    </Modal>
-  );
-};
 
-// ============= SERVICE CALL MODAL (NÚT GỌI PHỤC VỤ NHANH) =============
-const ServiceCallModal = ({ isOpen, onClose, onCallService }) => {
-  const [sentMessage, setSentMessage] = useState('');
-  useEffect(() => {
-    if (isOpen) setSentMessage('');
-  }, [isOpen]);
-
-  const quickActions = [
-    { id: 'water', label: 'Xin tiếp nước lọc', icon: <Droplets className="w-6 h-6 text-blue-600" /> },
-    { id: 'ice', label: 'Xin thêm xô đá', icon: <IceCream className="w-6 h-6 text-cyan-600" /> },
-    { id: 'napkin', label: 'Xin khăn lạnh / giấy ăn', icon: <FileText className="w-6 h-6 text-amber-600" /> },
-    { id: 'utensils', label: 'Đổi chén / dĩa / muỗng nĩa', icon: <Utensils className="w-6 h-6 text-emerald-700" /> },
-    { id: 'check', label: 'Yêu cầu kiểm đồ / kiểm món', icon: <CheckCircle className="w-6 h-6 text-purple-700" /> },
-    { id: 'staff', label: 'Gặp nhân viên trực tiếp', icon: <Users className="w-6 h-6 text-[var(--brand)]" /> },
-  ];
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Gọi nhân viên" description="Chọn yêu cầu để chúng tôi hỗ trợ tại bàn." width="520px">
-      {sentMessage ? (
-        <div role="status" className="rounded-2xl bg-[var(--success-soft)] p-5 text-center">
-          <CheckCircle className="mx-auto mb-2 h-10 w-10 text-green-700" />
-          <p className="text-base font-bold">Đã gửi yêu cầu</p>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">{sentMessage}</p>
-          <button type="button" onClick={onClose} className="ui-button ui-button--primary mt-4 w-full">Đóng</button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          {quickActions.map(action => (
-            <button
-              key={action.id}
-              type="button"
-              onClick={() => { onCallService(action.label); setSentMessage(action.label); }}
-              className="min-h-28 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left hover:bg-[var(--brand-soft)]"
-            >
-              {action.icon}
-              <span className="mt-2 block text-sm font-bold">{action.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </Modal>
-  );
-};
-
-// ============= ORDER TRACKING MODAL (TIẾN ĐỘ 3 BƯỚC & LƯỢT GỌI) =============
-const OrderTrackingModal = ({ isOpen, onClose, orders, tableNumber }) => {
-  const steps = ['Đã nhận', 'Đang chế biến', 'Đã lên món'];
-  const statusLabels = { pending: 'Chờ bếp', cooking: 'Đang chế biến', ready: 'Sẵn sàng bưng', served: 'Đã lên bàn' };
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Tiến độ món · Bàn ${String(tableNumber).padStart(2, '0')}`} description="Cập nhật trực tiếp từ nhà bếp." width="520px">
-      <ol className="mb-5 space-y-3 border-l-2 border-[var(--border)] pl-4">
-        {steps.map((step, index) => (
-          <li key={step} className="relative text-sm font-semibold">
-            <span className={`absolute -left-[23px] top-0.5 h-3 w-3 rounded-full ${index === 0 ? 'bg-green-600' : index === 1 ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`} />
-            {step}
-          </li>
-        ))}
-      </ol>
-      {!orders?.length ? (
-        <p className="py-6 text-center text-sm text-[var(--text-muted)]">Chưa có món nào được đặt tại bàn này.</p>
-      ) : (
-        <div className="space-y-2">
-          {orders.map((item, index) => {
-            const toppingCost = (item.toppings || []).reduce((sum, topping) => sum + (topping.price || 0), 0);
-            return (
-              <article key={`${item.id || item.name}-${index}`} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold">{item.name} × {item.quantity}</p>
-                    <p className="mt-1 text-sm text-[var(--text-muted)]">{item.size || 'Tiêu chuẩn'}{item.note ? ` · ${item.note}` : ''}</p>
+          {/* Gợi ý Thường gọi cùng */}
+          {pairedItems.length > 0 && (
+            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3 space-y-2">
+              <p className="text-xs font-black text-orange-900">✨ {t(lang, 'oftenOrderedTogether')}</p>
+              <div className="space-y-1.5">
+                {pairedItems.map(p => (
+                  <div key={p.id} className="flex items-center justify-between gap-2 rounded-xl bg-white p-2 border border-orange-100">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-900 truncate">{p.name}</p>
+                      <p className="text-[11px] font-black text-orange-600">{formatPrice(p.price)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddPaired?.(p)}
+                      className="rounded-lg bg-orange-500 hover:bg-orange-600 px-2.5 py-1.5 text-[11px] font-black text-white flex-shrink-0"
+                    >
+                      + Thêm
+                    </button>
                   </div>
-                  <span className="ui-badge ui-badge--brand flex-shrink-0">{statusLabels[item.status] || statusLabels.cooking}</span>
-                </div>
-                <p className="mt-2 text-sm font-bold text-[var(--brand)]">{formatPrice((item.price + toppingCost) * item.quantity)}</p>
-              </article>
-            );
-          })}
-        </div>
-      )}
-      <button type="button" onClick={onClose} className="ui-button ui-button--secondary mt-4 w-full">Đóng</button>
+                ))}
+              </div>
+            </div>
+          )}
+      </div>
     </Modal>
   );
 };
@@ -466,6 +495,20 @@ const QROrderView = () => {
     validateTableAccess,
     enterTableByOpenCode,
     requestAttention,
+    cancelCustomerOrderItem,
+    serviceRequests,
+    kitchenHistory,
+    restaurantInfo,
+    tableInvoiceInfos,
+    setTableInvoiceInfo,
+    setTableMemberPhone,
+    tableGroupMembers,
+    joinTableGroup,
+    spinRecords,
+    spinForSession,
+    restockAlerts,
+    subscribeRestockAlert,
+    requestPaymentVerification,
     tables,
     menuItems,
     addToast,
@@ -499,25 +542,44 @@ const QROrderView = () => {
   const [orderMode, setOrderMode] = useState('dinein'); // 'dinein' | 'takeaway' | 'delivery'
   const [deliveryInfo, setDeliveryInfo] = useState({ name: '', phone: '', address: '', pickupTime: 'Ngay khi xong (15-20p)' });
 
-  // 2. Collaborative Group Ordering State
-  const [currentUser, setCurrentUser] = useState('Bạn');
-  const [tableMembers, setTableMembers] = useState([
-    { name: 'Bạn', avatar: '👤', color: 'bg-orange-500' },
-    { name: 'Minh', avatar: '👨', color: 'bg-blue-500' },
-    { name: 'Lan', avatar: '👩', color: 'bg-pink-500' },
-  ]);
+  // 2. Collaborative Group Ordering State (per-tab nickname via sessionStorage + shared session members)
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('restaurant-pos:guest-name') || 'Bạn';
+    } catch {
+      return 'Bạn';
+    }
+  });
+  const [nicknameDraft, setNicknameDraft] = useState('');
+  const [showNicknamePrompt, setShowNicknamePrompt] = useState(() => {
+    try {
+      return !window.sessionStorage.getItem('restaurant-pos:guest-name');
+    } catch {
+      return false;
+    }
+  });
+  const [addingFriend, setAddingFriend] = useState(false);
+  const [friendNameDraft, setFriendNameDraft] = useState('');
   const [recentGroupActivity, setRecentGroupActivity] = useState(null);
 
-  // 3. Search & Filters
+  // 3. Search & Filters (không dấu, không hành, không đậu phộng, khoảng giá)
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(debouncedSearchQuery);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedLabel, setSelectedLabel] = useState(null);
+  const [filterNoOnion, setFilterNoOnion] = useState(false);
+  const [filterNoPeanut, setFilterNoPeanut] = useState(false);
+  const [priceRange, setPriceRange] = useState('all'); // 'all' | 'under100' | '100to200' | 'over200'
   const [selectedItem, setSelectedItem] = useState(null);
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const itemModalCloseTimerRef = useRef(null);
   const categoryStripRef = useRef(null);
+  const wasInSessionRef = useRef(false);
+  const [showThankYou, setShowThankYou] = useState(false);
+  const prevCartSnapshotRef = useRef(new Map());
+  const prevOrderStatusRef = useRef(new Map());
+  const pushedModalHistoryRef = useRef(false);
 
   // 4. Modals State
   const [showCart, setShowCart] = useState(false);
@@ -653,19 +715,6 @@ const QROrderView = () => {
     }, reducedMotion ? 80 : 180);
   };
 
-  // Giả lập Real-time Collaborative Cart (Bạn cùng bàn vừa thêm món)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setRecentGroupActivity({
-        user: 'Minh',
-        item: 'Bò Bít Tết Sốt Tiêu Đen',
-        action: 'vừa thêm vào giỏ chung'
-      });
-      setTimeout(() => setRecentGroupActivity(null), 5000);
-    }, 8000);
-    return () => clearTimeout(timer);
-  }, []);
-
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const displayedCartTotal = useAnimatedNumber(cartTotal);
@@ -680,6 +729,8 @@ const QROrderView = () => {
     && new Date(session.expiresAt).getTime() > Date.now()
   ));
   const hasTableAccess = Boolean(routeAccess?.valid || (manualTableAccess && manualSession));
+  const activeSessionObj = routeAccess?.session || manualSession || null;
+  const activeSessionId = activeSessionObj?.id || null;
   const currentTableData = tables.find(t => t.id === (routeAccess?.valid ? routeTableId : activeTable));
   const currentTableInfo = currentTableData ? {
     name: currentTableData.name,
@@ -687,22 +738,185 @@ const QROrderView = () => {
     area: currentTableData.area === 'vip' ? 'Phòng VIP' : currentTableData.area === 'garden' ? 'Sân vườn' : 'Trong nhà',
   } : null;
 
+  const sessionMembers = useMemo(() => {
+    const stored = activeSessionId ? (tableGroupMembers[activeSessionId] || []) : [];
+    const merged = [...stored];
+    if (currentUser && !merged.some(m => m.name.toLowerCase() === currentUser.toLowerCase())) {
+      merged.unshift({ name: currentUser, isHost: merged.length === 0 });
+    }
+    if (merged.length === 0) merged.push({ name: 'Bạn', isHost: true });
+    return merged;
+  }, [activeSessionId, tableGroupMembers, currentUser]);
+
+  const tableHostMember = sessionMembers.find(m => m.isHost) || sessionMembers[0];
+  const isCurrentHost = tableHostMember?.name?.toLowerCase() === currentUser.toLowerCase();
+  const canSubmitOrder = settings.groupOrderSubmitMode !== 'host_only' || isCurrentHost;
+
+  useEffect(() => {
+    if (hasTableAccess && activeSessionId) {
+      wasInSessionRef.current = true;
+      setShowThankYou(false);
+      if (currentUser && !showNicknamePrompt) {
+        joinTableGroup(activeSessionId, currentUser);
+      }
+    } else if (!hasTableAccess && wasInSessionRef.current) {
+      wasInSessionRef.current = false;
+      setManualTableAccess(false);
+      setShowThankYou(true);
+    }
+  }, [hasTableAccess, activeSessionId, currentUser, showNicknamePrompt, joinTableGroup]);
+
+  // Phát hiện thành viên khác trong nhóm vừa thêm món vào giỏ chung (qua đồng bộ đa tab)
+  useEffect(() => {
+    const prevMap = prevCartSnapshotRef.current;
+    const nextMap = new Map();
+    const addedByOthers = new Map();
+    let lastItemName = '';
+
+    cart.forEach(item => {
+      nextMap.set(item.cartId, item.quantity);
+      const prevQty = prevMap.get(item.cartId) || 0;
+      const delta = item.quantity - prevQty;
+      if (delta > 0 && item.added_by && item.added_by !== currentUser && prevMap.size >= 0) {
+        if (prevMap.size > 0 || prevQty === 0) {
+          // Only notify when another user added/increased items after initial mount
+          addedByOthers.set(item.added_by, (addedByOthers.get(item.added_by) || 0) + delta);
+          lastItemName = item.name;
+        }
+      }
+    });
+
+    if (prevCartSnapshotRef.current.size > 0 || cart.length > 0) {
+      // Avoid noisy toast on very first hydration when prevMap wasn't initialized yet
+    }
+    if (prevCartSnapshotRef.current.__hydrated && addedByOthers.size > 0) {
+      addedByOthers.forEach((count, user) => {
+        setRecentGroupActivity({ user, item: lastItemName, action: `vừa thêm ${count} món` });
+        addToast(`👥 ${user} vừa thêm ${count} món vào giỏ chung`, 'info');
+        window.setTimeout(() => setRecentGroupActivity(null), 5000);
+      });
+    }
+    nextMap.__hydrated = true;
+    prevCartSnapshotRef.current = nextMap;
+  }, [cart, currentUser, addToast]);
+
+  // Rung nhẹ + toast khi bếp chuyển trạng thái món sang "Sẵn sàng" / "Đã lên bàn"
+  useEffect(() => {
+    const orderList = currentTableData?.currentOrder || [];
+    const prevMap = prevOrderStatusRef.current;
+    const nextMap = new Map();
+    const readyItems = [];
+
+    orderList.forEach((item, idx) => {
+      const key = item.id || `${item.orderId || ''}-${item.name}-${idx}`;
+      nextMap.set(key, item.status);
+      const prevStatus = prevMap.get(key);
+      if (prevMap.__hydrated && prevStatus && prevStatus !== item.status && (item.status === 'ready' || item.status === 'served')) {
+        readyItems.push(item);
+      }
+    });
+
+    if (readyItems.length > 0) {
+      try {
+        window.navigator?.vibrate?.([120, 60, 120]);
+      } catch {
+        // Ignore unsupported vibration API
+      }
+      readyItems.forEach(item => {
+        const msg = item.status === 'ready'
+          ? `🔔 Món "${item.name}" đã sẵn sàng lên món!`
+          : `🍽️ Món "${item.name}" đã được phục vụ tại bàn!`;
+        addToast(msg, 'success');
+      });
+    }
+    nextMap.__hydrated = true;
+    prevOrderStatusRef.current = nextMap;
+  }, [currentTableData?.currentOrder, addToast]);
+
+  // Nút Back của trình duyệt đóng modal thay vì thoát trang
+  const anyModalOpen = Boolean(
+    itemModalOpen || showCart || showBillModal || showBillSplitter || showMemberModal
+    || showReviewModal || showServiceModal || showTrackingModal || showVietQR || showAI || showSpin
+  );
+
+  const closeAllModals = () => {
+    setItemModalOpen(false);
+    setSelectedItem(null);
+    setShowCart(false);
+    setShowBillModal(false);
+    setShowBillSplitter(false);
+    setShowMemberModal(false);
+    setShowReviewModal(false);
+    setShowServiceModal(false);
+    setShowTrackingModal(false);
+    setShowVietQR(false);
+    setVietQrAmount(null);
+    setShowAI(false);
+    setShowSpin(false);
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (anyModalOpen && !pushedModalHistoryRef.current) {
+      window.history.pushState({ qrModal: true }, '');
+      pushedModalHistoryRef.current = true;
+    } else if (!anyModalOpen && pushedModalHistoryRef.current) {
+      pushedModalHistoryRef.current = false;
+      if (window.history.state?.qrModal) {
+        window.history.back();
+      }
+    }
+  }, [anyModalOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      if (pushedModalHistoryRef.current) {
+        pushedModalHistoryRef.current = false;
+        closeAllModals();
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const itemsPool = menuItems;
 
   const filteredItems = useMemo(() => {
+    const normalizedQuery = removeVietnameseTones(deferredSearchQuery);
     return itemsPool.filter(item => {
-      const matchSearch = item.name.toLowerCase().includes(deferredSearchQuery.toLowerCase()) ||
-                          item.description?.toLowerCase().includes(deferredSearchQuery.toLowerCase());
+      const normalizedName = removeVietnameseTones(item.name);
+      const normalizedDesc = removeVietnameseTones(item.description || '');
+      const normalizedIng = removeVietnameseTones((item.ingredients || []).join(' '));
+      const matchSearch = !normalizedQuery
+        || normalizedName.includes(normalizedQuery)
+        || normalizedDesc.includes(normalizedQuery)
+        || normalizedIng.includes(normalizedQuery);
       const matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
       const matchLabel = !selectedLabel || item.labels?.includes(selectedLabel);
-      return matchSearch && matchCategory && matchLabel;
+      const matchNoOnion = !filterNoOnion || !item.hasOnion;
+      const matchNoPeanut = !filterNoPeanut || !(item.allergens || []).includes('peanut');
+      const price = Number(item.price || 0);
+      const matchPrice = priceRange === 'all'
+        || (priceRange === 'under100' && price < 100000)
+        || (priceRange === '100to200' && price >= 100000 && price <= 200000)
+        || (priceRange === 'over200' && price > 200000);
+      return matchSearch && matchCategory && matchLabel && matchNoOnion && matchNoPeanut && matchPrice;
     });
-  }, [itemsPool, deferredSearchQuery, selectedCategory, selectedLabel]);
+  }, [itemsPool, deferredSearchQuery, selectedCategory, selectedLabel, filterNoOnion, filterNoPeanut, priceRange]);
 
-  // Xử lý gọi phục vụ nhanh
-  const handleQuickService = (serviceName) => {
-    requestAttention(activeTable, 'waiter');
-    addToast(`🛎️ Đã gửi yêu cầu: "${serviceName}"! Nhân viên phục vụ đến ngay.`, 'success');
+  const activeServiceRequests = (serviceRequests || []).filter(
+    req => Number(req.tableId) === Number(activeTable) && req.status !== 'completed'
+  );
+  const hasAcknowledgedRequest = activeServiceRequests.some(req => req.status === 'acknowledged');
+
+  // Xử lý gọi phục vụ nhanh (có chống spam 2 phút)
+  const handleQuickService = ({ serviceKey, label, type }) => {
+    requestAttention(activeTable, type || 'waiter', {
+      serviceKey,
+      label,
+      enforceCooldown: true,
+    });
   };
 
   const handleAddToCartWithUser = (itemData) => {
@@ -711,7 +925,103 @@ const QROrderView = () => {
     addToast(`✅ Đã thêm ${itemData.name} vào giỏ (${currentUser} chọn)!`, 'success');
   };
 
+  const handleQuickAddPaired = (pairedItem) => {
+    addToCart({
+      itemId: pairedItem.id,
+      name: pairedItem.name,
+      category: pairedItem.category,
+      basePrice: pairedItem.price,
+      price: pairedItem.price,
+      quantity: 1,
+      size: pairedItem.sizes?.[0] || 'Tiêu chuẩn',
+      toppings: [],
+      note: '',
+      added_by: currentUser,
+    });
+    addToast(`✅ Đã thêm món gọi kèm "${pairedItem.name}" vào giỏ!`, 'success');
+  };
+
+  const handleSaveNickname = (nameValue) => {
+    const clean = (nameValue || '').trim() || 'Bạn';
+    setCurrentUser(clean);
+    try {
+      window.sessionStorage.setItem('restaurant-pos:guest-name', clean);
+    } catch {
+      // ignore storage errors
+    }
+    if (activeSessionId) joinTableGroup(activeSessionId, clean);
+    setShowNicknamePrompt(false);
+  };
+
   const sentOrdersCount = (currentTableData?.currentOrder || []).length;
+
+  if (!hasTableAccess && showThankYou) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-xl space-y-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl">🙏</div>
+          <h1 className="text-xl font-black text-gray-900">{t(lang, 'thankYouTitle')}</h1>
+          <p className="text-sm text-gray-600">{t(lang, 'thankYouDesc')}</p>
+          <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-900">
+            Phiên bàn đã kết thúc và mã QR cũ đã hết hiệu lực.
+          </p>
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowReviewModal(true)}
+              className="min-h-11 rounded-xl bg-amber-500 hover:bg-amber-600 px-3 text-xs font-black text-white"
+            >
+              ⭐ Đánh giá bữa ăn
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMemberModal(true)}
+              className="min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 px-3 text-xs font-black text-white"
+            >
+              👑 Tích điểm / Voucher
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowThankYou(false);
+              const nextParams = new URLSearchParams(window.location.search);
+              nextParams.delete('table');
+              nextParams.delete('token');
+              const query = nextParams.toString();
+              window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+            }}
+            className="min-h-11 w-full rounded-xl border border-gray-200 px-4 text-xs font-bold text-gray-700"
+          >
+            {t(lang, 'backToHome')}
+          </button>
+
+          <CustomerReviewModal
+            isOpen={showReviewModal}
+            onClose={() => setShowReviewModal(false)}
+            tableName={currentTableInfo?.name || `Bàn ${activeTable}`}
+            orderedItems={currentTableData?.currentOrder || []}
+            googleMapsUrl={restaurantInfo?.googleMapsUrl || ''}
+            onSubmitReview={submitPrivateReview}
+            darkMode={darkMode}
+            largeText={largeText}
+          />
+          <CustomerMemberModal
+            isOpen={showMemberModal}
+            onClose={() => setShowMemberModal(false)}
+            activeMember={activeMember}
+            onLookupMember={lookupMember}
+            onRegisterMember={registerMember}
+            wonVouchers={wonVouchers}
+            appliedDiscount={appliedDiscount}
+            onApplyVoucher={(v) => setAppliedDiscount(v)}
+            darkMode={darkMode}
+            largeText={largeText}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (!hasTableAccess) {
     const tableLabel = tables.find(table => table.id === routeTableId)?.name || `Bàn ${routeTableId}`;
@@ -726,8 +1036,9 @@ const QROrderView = () => {
           <p className="mt-2 text-sm text-gray-600">{message} Vui lòng gọi nhân viên hoặc nhập mã mở bàn 4 số.</p>
           <form className="mt-5 space-y-3" onSubmit={event => {
             event.preventDefault();
-            if (enterTableByOpenCode(routeTableId, openCodeInput)) {
-              setActiveTable(routeTableId);
+            const unlockedTableId = enterTableByOpenCode(params.has('table') ? routeTableId : null, openCodeInput);
+            if (unlockedTableId) {
+              setActiveTable(unlockedTableId);
               setManualTableAccess(true);
               setAccessMessage('');
             } else {
@@ -905,11 +1216,18 @@ const QROrderView = () => {
               )}
               <button
                 onClick={() => setShowServiceModal(true)}
-                className="min-h-11 min-w-11 rounded-xl bg-[var(--brand)] text-[#1F1B16] transition-all btn-press flex items-center justify-center gap-1 px-2 shadow-sm"
+                className="relative min-h-11 min-w-11 rounded-xl bg-[var(--brand)] text-[#1F1B16] transition-all btn-press flex items-center justify-center gap-1 px-2 shadow-sm"
                 title={t(lang, 'callWaiter')}
               >
                 <Bell className="w-3.5 h-3.5" />
                 {!isScrolled && <span className="text-xs font-bold leading-none">{t(lang, 'callWaiter')}</span>}
+                {activeServiceRequests.length > 0 && (
+                  <span className={`-top-1 -right-1 absolute min-w-5 h-5 px-1 rounded-full text-[10px] font-black text-white flex items-center justify-center ${
+                    hasAcknowledgedRequest ? 'bg-blue-600' : 'bg-red-600'
+                  }`}>
+                    {activeServiceRequests.length}
+                  </span>
+                )}
               </button>
               {!isScrolled && <button
                 onClick={() => setShowBillModal(true)}
@@ -949,38 +1267,76 @@ const QROrderView = () => {
             </div>
 
             {orderMode === 'dinein' && (
-              <div className="bg-white rounded-2xl p-2 flex items-center justify-between text-sm border border-[var(--border)]">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Users className="w-3.5 h-3.5 text-orange-200 flex-shrink-0" />
-                  <span className="text-[var(--text-muted)] text-sm font-medium flex-shrink-0">{t(lang, 'youAre')}</span>
-                  <div className="flex gap-1 overflow-x-auto scrollbar-none">
-                    {tableMembers.map(m => (
-                      <button
-                        key={m.name}
-                        type="button"
-                        onClick={() => setCurrentUser(m.name)}
-                        className={`px-2 py-0.5 rounded-lg font-bold text-[11px] transition-all whitespace-nowrap ${
-                          currentUser === m.name ? 'bg-[var(--brand-soft)] text-[#8A3100] shadow-sm' : 'text-[var(--text-muted)] hover:bg-[var(--bg)]'
-                        }`}
-                      >
-                        {m.name}
-                      </button>
-                    ))}
+              <div className="space-y-2">
+                {showNicknamePrompt && (
+                  <form
+                    onSubmit={e => {
+                      e.preventDefault();
+                      handleSaveNickname(nicknameDraft);
+                    }}
+                    className="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 flex items-center gap-2 text-xs"
+                  >
+                    <input
+                      type="text"
+                      value={nicknameDraft}
+                      onChange={e => setNicknameDraft(e.target.value)}
+                      placeholder="Nhập biệt danh của bạn (VD: Minh, Lan)..."
+                      className="flex-1 rounded-xl border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-900 outline-none"
+                    />
+                    <button type="submit" className="rounded-xl bg-orange-500 px-3 py-1.5 text-xs font-black text-white">
+                      Lưu tên
+                    </button>
+                  </form>
+                )}
+                <div className="bg-white rounded-2xl p-2 flex items-center justify-between text-sm border border-[var(--border)]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Users className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
+                    <span className="text-[var(--text-muted)] text-xs font-medium flex-shrink-0">{t(lang, 'youAre')}</span>
+                    <div className="flex gap-1 overflow-x-auto scrollbar-none">
+                      {sessionMembers.map(m => (
+                        <button
+                          key={m.name}
+                          type="button"
+                          onClick={() => handleSaveNickname(m.name)}
+                          className={`px-2 py-0.5 rounded-lg font-bold text-[11px] transition-all whitespace-nowrap ${
+                            currentUser === m.name ? 'bg-[var(--brand-soft)] text-[#8A3100] shadow-sm' : 'text-[var(--text-muted)] hover:bg-[var(--bg)]'
+                          }`}
+                        >
+                          {m.isHost ? '👑 ' : ''}{m.name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddingFriend(prev => !prev)}
+                    className="min-h-9 bg-[var(--brand-soft)] hover:bg-orange-100 text-[#8A3100] text-xs font-bold px-2.5 rounded-lg flex-shrink-0 ml-1"
+                  >
+                    {t(lang, 'addFriend')}
+                  </button>
                 </div>
-                <button
-                  onClick={() => {
-                    const name = prompt('Nhập tên người bạn cùng bàn mới:');
-                    if (name) {
-                      setTableMembers(prev => [...prev, { name, avatar: '👤', color: 'bg-emerald-500' }]);
-                      setCurrentUser(name);
-                      addToast(`Đã thêm "${name}" vào nhóm gọi món chung!`, 'success');
-                    }
-                  }}
-                  className="min-h-11 bg-[var(--brand-soft)] hover:bg-orange-100 text-[#8A3100] text-sm font-bold px-3 rounded-lg flex-shrink-0 ml-1"
-                >
-                  {t(lang, 'addFriend')}
-                </button>
+                {addingFriend && (
+                  <form
+                    onSubmit={e => {
+                      e.preventDefault();
+                      if (!friendNameDraft.trim()) return;
+                      handleSaveNickname(friendNameDraft);
+                      addToast(`Đã tham gia nhóm gọi món với tên "${friendNameDraft.trim()}"!`, 'success');
+                      setFriendNameDraft('');
+                      setAddingFriend(false);
+                    }}
+                    className="flex gap-2 bg-white rounded-xl p-2 border border-orange-200"
+                  >
+                    <input
+                      type="text"
+                      value={friendNameDraft}
+                      onChange={e => setFriendNameDraft(e.target.value)}
+                      placeholder="Nhập biệt danh mới..."
+                      className="flex-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-bold outline-none"
+                    />
+                    <button type="submit" className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-black text-white">OK</button>
+                  </form>
+                )}
               </div>
             )}
             </div>
@@ -1153,8 +1509,8 @@ const QROrderView = () => {
           </div>
         </div>
 
-        {/* Labels / Filter Badges (Bán chạy, Món chay, Cay) */}
-        <div className={`px-4 pb-2.5 flex gap-2 overflow-x-auto scrollbar-none ${isScrolled ? 'hidden' : ''}`}>
+        {/* Labels / Filter Badges (Bán chạy, Món chay, Cay, Không hành, Không đậu phộng, Khoảng giá) */}
+        <div className={`px-4 pb-2.5 flex gap-1.5 overflow-x-auto scrollbar-none ${isScrolled ? 'hidden' : ''}`}>
           {MENU_LABELS.map(label => (
             <button
               key={label.id}
@@ -1170,28 +1526,94 @@ const QROrderView = () => {
               <span>{label.icon}</span> {MENU_TAG_I18N[label.id]?.[lang] || label.name}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setFilterNoOnion(prev => !prev)}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
+              filterNoOnion ? 'bg-emerald-600 text-white' : darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'
+            }`}
+          >
+            🧅 {t(lang, 'noOnion')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterNoPeanut(prev => !prev)}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
+              filterNoPeanut ? 'bg-emerald-600 text-white' : darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'
+            }`}
+          >
+            🥜 {t(lang, 'noPeanut')}
+          </button>
+          <select
+            aria-label="Khoảng giá"
+            value={priceRange}
+            onChange={e => setPriceRange(e.target.value)}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold outline-none ${
+              priceRange !== 'all'
+                ? 'bg-orange-500 text-white'
+                : darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
+            }`}
+          >
+            <option value="all">{t(lang, 'priceAll')}</option>
+            <option value="under100">{t(lang, 'priceUnder100')}</option>
+            <option value="100to200">{t(lang, 'price100to200')}</option>
+            <option value="over200">{t(lang, 'priceOver200')}</option>
+          </select>
         </div>
       </div>
+
+      {/* Banner trạng thái yêu cầu nhân viên đang hoạt động */}
+      {activeServiceRequests.length > 0 && (
+        <div className={`mx-4 mt-3 rounded-2xl border px-3.5 py-2 text-xs font-bold flex items-center justify-between gap-2 ${
+          hasAcknowledgedRequest
+            ? 'border-blue-200 bg-blue-50 text-blue-900'
+            : 'border-amber-200 bg-amber-50 text-amber-900'
+        }`}>
+          <span className="truncate">
+            {hasAcknowledgedRequest
+              ? `✅ ${t(lang, 'staffAcknowledged')}: ${activeServiceRequests.find(r => r.status === 'acknowledged')?.label || ''}`
+              : `🛎️ ${t(lang, 'waitingStaff')}: ${activeServiceRequests[0]?.label || ''}`}
+          </span>
+          <button type="button" onClick={() => setShowServiceModal(true)} className="text-[11px] underline flex-shrink-0">
+            Chi tiết
+          </button>
+        </div>
+      )}
 
       {/* ================= 2. MENU ITEMS GRID ================= */}
       <div className="flex-1 p-4 pb-32">
         {filteredItems.length === 0 ? (
-          <div className="text-center py-16">
-            <Search className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-            <p className="text-gray-400 font-bold text-sm">{t(lang, 'noItemsFound')}</p>
+          <div className="text-center py-16 space-y-3">
+            <Search className="w-12 h-12 text-gray-400 mx-auto" />
+            <p className="text-gray-500 font-bold text-sm">{t(lang, 'noItemsFound')}</p>
+            <p className="text-xs text-gray-400">Thử đổi từ khóa không dấu (VD: "ca phe") hoặc xóa bộ lọc đang chọn.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('all');
+                setSelectedLabel(null);
+                setFilterNoOnion(false);
+                setFilterNoPeanut(false);
+                setPriceRange('all');
+              }}
+              className="rounded-xl bg-orange-500 px-4 py-2 text-xs font-black text-white"
+            >
+              {t(lang, 'clearFilters')}
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3">
             {filteredItems.map((item, index) => {
-              const isAvailable = item.available !== false;
+              const isAvailable = item.available !== false && item.remainingStock !== 0;
               return (
                 <div
                   key={item.id}
-                  onClick={() => isAvailable && openItemModal(item)}
-                  className={`min-w-0 rounded-2xl border overflow-hidden shadow-sm flex flex-row transition-transform ${
+                  onClick={() => openItemModal(item)}
+                  className={`min-w-0 rounded-2xl border overflow-hidden shadow-sm flex flex-row transition-transform cursor-pointer ${
                     darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-100'
                   } ${
-                    isAvailable ? `card-hover cursor-pointer ${index < 8 ? 'motion-slide-up' : ''}` : 'opacity-50 grayscale cursor-not-allowed'
+                    isAvailable ? `card-hover ${index < 8 ? 'motion-slide-up' : ''}` : 'opacity-75'
                   }`}
                   style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
                 >
@@ -1228,13 +1650,23 @@ const QROrderView = () => {
                       } ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>
                         {item.name}
                       </h4>
-                      {item.labels?.length > 0 && (
+                      {(item.labels?.length > 0 || item.availableFrom || (item.remainingStock > 0 && item.remainingStock <= 5)) && (
                         <div className="mt-1 flex flex-wrap gap-1">
-                          {MENU_LABELS.filter(label => item.labels.includes(label.id)).slice(0, 2).map(label => (
+                          {MENU_LABELS.filter(label => item.labels?.includes(label.id)).slice(0, 2).map(label => (
                             <span key={label.id} className="ui-badge ui-badge--brand !px-2 !py-0.5">
                               {label.icon} {MENU_TAG_I18N[label.id]?.[lang] || label.name}
                             </span>
                           ))}
+                          {item.availableFrom && (
+                            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                              🌙 {t(lang, 'availableFromPrefix')} {item.availableFrom}
+                            </span>
+                          )}
+                          {item.remainingStock > 0 && item.remainingStock <= 5 && (
+                            <span className="rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                              {t(lang, 'limitedStock')} {item.remainingStock} {t(lang, 'portionUnit')}
+                            </span>
+                          )}
                         </div>
                       )}
                       <p className={`line-clamp-2 mt-1 ${
@@ -1264,20 +1696,37 @@ const QROrderView = () => {
                       )}
                     </div>
                     <div className={`flex items-center justify-between mt-2.5 pt-2 border-t ${darkMode ? 'border-gray-800' : 'border-gray-50'}`}>
-                      <span className={`price-vnd font-black text-[#8A3100] ${largeText ? 'text-lg' : 'text-base'}`}>
-                        {formatPrice(item.price)}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!isAvailable}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isAvailable) openItemModal(item);
-                        }}
-                        className="h-11 w-11 min-w-[44px] flex-none rounded-full bg-[var(--brand)] hover:bg-[#D84F08] disabled:bg-gray-300 text-[#1F1B16] flex items-center justify-center font-bold text-xl shadow-sm btn-press"
-                      >
-                        +
-                      </button>
+                      <div>
+                        <span className={`price-vnd font-black text-[#8A3100] ${largeText ? 'text-lg' : 'text-base'}`}>
+                          {formatPrice(item.price)}
+                        </span>
+                        <span className="block text-[10px] text-gray-400">
+                          {settings.priceIncludesVat ? t(lang, 'vatIncludedNote') : t(lang, 'vatExcludedNote')}
+                        </span>
+                      </div>
+                      {!isAvailable ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            subscribeRestockAlert(item);
+                          }}
+                          className="rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-2 text-[11px] font-black text-orange-800"
+                        >
+                          🔔 Báo khi có lại
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openItemModal(item);
+                          }}
+                          className="h-11 w-11 min-w-[44px] flex-none rounded-full bg-[var(--brand)] hover:bg-[#D84F08] text-[#1F1B16] flex items-center justify-center font-bold text-xl shadow-sm btn-press"
+                        >
+                          +
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1334,9 +1783,15 @@ const QROrderView = () => {
         <ItemModal
           key={selectedItem.id}
           item={selectedItem}
+          allItems={itemsPool}
+          kitchenHistory={kitchenHistory}
+          settings={settings}
           isOpen={itemModalOpen}
           onClose={closeItemModal}
           onAdd={handleAddToCartWithUser}
+          onQuickAddPaired={handleQuickAddPaired}
+          onNotifyRestock={subscribeRestockAlert}
+          hasRestockAlert={restockAlerts.some(a => Number(a.itemId) === Number(selectedItem.id) && Number(a.tableId) === Number(activeTable))}
           lang={lang}
           darkMode={darkMode}
           largeText={largeText}
@@ -1362,12 +1817,17 @@ const QROrderView = () => {
           if (!currentAccess.valid && !codeAccess) {
             throw new Error(currentAccess.reason || 'Phiên bàn đã kết thúc. Vui lòng gọi nhân viên.');
           }
+          if (!canSubmitOrder && orderMode === 'dinein') {
+            throw new Error(`${t(lang, 'hostOnlyNotice')} (${tableHostMember?.name || 'Chủ bàn'}).`);
+          }
           return api.createOrder(payload);
         }}
         onRefreshCartPrice={refreshCartPrice}
         currentMenuItems={menuItems}
         promotions={promotions}
         settings={settings}
+        canSubmitOrder={canSubmitOrder}
+        tableHostName={tableHostMember?.name || 'Chủ bàn'}
         onOpenTracking={() => setShowTrackingModal(true)}
         onNotify={addToast}
         lang={lang}
@@ -1384,8 +1844,18 @@ const QROrderView = () => {
         appliedDiscount={appliedDiscount}
         activeMember={activeMember}
         settings={settings}
+        companyInvoice={tableInvoiceInfos[activeSessionId || String(activeTable)] || {}}
+        onSaveCompanyInvoice={(info) => {
+          setTableInvoiceInfo(activeSessionId || String(activeTable), info);
+          addToast('🧾 Đã lưu thông tin xuất hóa đơn công ty!', 'success');
+        }}
+        onLookupMember={(phone) => {
+          const found = lookupMember(phone);
+          if (found && activeSessionId) setTableMemberPhone(activeSessionId, found.phone);
+          return found;
+        }}
         onClearDiscount={() => setAppliedDiscount(null)}
-        onRequestCashier={() => requestAttention(activeTable, 'payment')}
+        onRequestCashier={() => requestAttention(activeTable, 'payment', { serviceKey: 'payment_request', label: 'Khách yêu cầu thanh toán tại bàn' })}
         onOpenVietQR={(amt) => {
           setVietQrAmount(amt);
           setShowVietQR(true);
@@ -1401,7 +1871,8 @@ const QROrderView = () => {
       {showBillSplitter && (
         <BillSplitter
           table={currentTableData}
-          groupMembers={tableMembers.map((m, idx) => ({ id: `m${idx}`, name: m.name }))}
+          mode="customer"
+          groupMembers={sessionMembers.map((m, idx) => ({ id: `m${idx}`, name: m.name }))}
           onClose={() => setShowBillSplitter(false)}
           onApplyDiscount={(pct) => {
             setAppliedDiscount({ code: 'LOYALTY', label: `Thành viên (-${pct}%)`, type: 'discount', value: pct });
@@ -1414,8 +1885,16 @@ const QROrderView = () => {
         isOpen={showMemberModal}
         onClose={() => setShowMemberModal(false)}
         activeMember={activeMember}
-        onLookupMember={lookupMember}
-        onRegisterMember={registerMember}
+        onLookupMember={(phone) => {
+          const found = lookupMember(phone);
+          if (found && activeSessionId) setTableMemberPhone(activeSessionId, found.phone);
+          return found;
+        }}
+        onRegisterMember={(payload) => {
+          const created = registerMember(payload);
+          if (created && activeSessionId) setTableMemberPhone(activeSessionId, created.phone);
+          return created;
+        }}
         wonVouchers={wonVouchers}
         appliedDiscount={appliedDiscount}
         onApplyVoucher={(v) => {
@@ -1431,6 +1910,8 @@ const QROrderView = () => {
         isOpen={showReviewModal}
         onClose={() => setShowReviewModal(false)}
         tableName={currentTableInfo?.name || `Bàn ${activeTable}`}
+        orderedItems={currentTableData?.currentOrder || []}
+        googleMapsUrl={restaurantInfo?.googleMapsUrl || ''}
         onSubmitReview={submitPrivateReview}
         darkMode={darkMode}
         largeText={largeText}
@@ -1440,7 +1921,10 @@ const QROrderView = () => {
       <ServiceCallModal
         isOpen={showServiceModal}
         onClose={() => setShowServiceModal(false)}
+        tableId={activeTable}
+        serviceRequests={serviceRequests}
         onCallService={handleQuickService}
+        lang={lang}
       />
 
       {/* 8. Order Tracking Modal */}
@@ -1449,21 +1933,39 @@ const QROrderView = () => {
         onClose={() => setShowTrackingModal(false)}
         orders={currentTableData?.currentOrder}
         tableNumber={activeTable}
+        menuItems={menuItems}
+        kitchenHistory={kitchenHistory}
+        cancelMinutes={settings.customerCancelMinutes ?? 2}
+        onSelfCancelItem={(orderId, itemId) => cancelCustomerOrderItem(activeTable, orderId, itemId)}
+        onRequestCancelWithStaff={(item) => {
+          requestAttention(activeTable, 'waiter', {
+            serviceKey: `cancel_${item.id || item.name}`,
+            label: `Khách gọi nhân viên hỗ trợ hủy món: ${item.name}`,
+          });
+        }}
+        lang={lang}
         darkMode={darkMode}
       />
 
-      {/* 9. VietQR Payment Modal */}
+      {/* 9. VietQR Payment Modal (Khách chỉ báo thu ngân đối soát, không tự chốt đã thanh toán) */}
       <VietQRPaymentModal
         isOpen={showVietQR}
         tableNumber={activeTable}
-        orderId={`ORD-B${activeTable}-${Date.now().toString().slice(-4)}`}
+        orderId={`HD-${String(activeSessionId || activeTable).slice(-4).toUpperCase()}`}
         amount={vietQrAmount ?? currentTableData?.totalAmount ?? cartTotal ?? 150000}
+        mode="customer"
+        allowTip
+        onNotifyTransfer={(info) => {
+          requestPaymentVerification({
+            tableId: activeTable,
+            amount: info.amount,
+            tipAmount: info.tipAmount,
+            transferContent: info.transferContent,
+          });
+        }}
         onClose={() => {
           setShowVietQR(false);
           setVietQrAmount(null);
-        }}
-        onSuccess={() => {
-          addToast('🎉 Đã xác nhận chuyển khoản VietQR thành công! Nhân viên sẽ đến hỗ trợ ngay.', 'success');
         }}
       />
 
@@ -1487,13 +1989,15 @@ const QROrderView = () => {
       {showSpin && (
         <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/40 text-white">Đang tải vòng quay…</div>}>
           <SpinWheel
+            alreadySpun={Boolean(spinRecords[activeSessionId || `table-${activeTable}`])}
+            lockedPrize={spinRecords[activeSessionId || `table-${activeTable}`]?.prize || null}
             onClose={() => setShowSpin(false)}
             onWin={(prize) => {
-              const vch = addWonVoucher(prize);
-              if (vch) {
-                setAppliedDiscount(vch);
+              const res = spinForSession(activeSessionId, prize);
+              if (res.voucher) {
+                setAppliedDiscount(res.voucher);
+                addToast(`🎁 Chúc mừng bạn đã trúng: ${prize.label}! Đã lưu vào Ví Voucher & tự áp dụng.`, 'success');
               }
-              addToast(`🎁 Chúc mừng bạn đã trúng: ${prize.label}! Đã lưu vào Trang Thành viên & tự áp dụng ưu đãi.`, 'success');
             }}
           />
         </Suspense>

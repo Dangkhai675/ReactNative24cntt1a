@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { QrCode, Printer, X, Globe, Wifi, Phone, MapPin, Check, Copy, ExternalLink, Sparkles } from 'lucide-react';
+import { QrCode, Printer, X, Globe, Wifi, Phone, MapPin, Check, Copy, ExternalLink, Sparkles, RefreshCw } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
 import Modal, { useModalPresence } from './ui/Modal';
 import Button from './ui/Button';
 
 const TableQRPrintModal = ({ isOpen, onClose }) => {
-  const { tables, tableSessions, restaurantInfo, addToast } = useRestaurant();
+  const { tables, tableSessions, restaurantInfo, rotateTableQrToken, addToast } = useRestaurant();
   const isPresent = useModalPresence(isOpen);
   const getInitialDomain = () => {
     if (typeof window === 'undefined') return '';
@@ -104,7 +104,7 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
                   onChange={e => setSelectedTableId(e.target.value)}
                   className="bg-white border border-gray-300 rounded-xl px-3 py-1.5 text-xs font-bold text-dark-900 focus:outline-none"
                 >
-                  <option value="all">In tất cả 12 bàn</option>
+                  <option value="all">In tất cả {tables.length} bàn</option>
                   {tables.map(t => (
                     <option key={t.id} value={t.id}>{t.name} ({t.capacity} chỗ - {t.area})</option>
                   ))}
@@ -173,18 +173,32 @@ const TableQRPrintModal = ({ isOpen, onClose }) => {
                           className="w-44 h-44 object-contain rounded-lg"
                           loading="lazy"
                         />
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-white/90 rounded-xl transition-all print:hidden">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 bg-white/90 rounded-xl transition-all print:hidden">
                           <button
                             onClick={() => handleCopyLink(table.id)}
                             className="bg-dark-900 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow"
                           >
                             <Copy className="w-3.5 h-3.5" /> Sao chép link
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => rotateTableQrToken?.(table.id)}
+                            className="bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" /> Đổi mã QR
+                          </button>
                         </div>
                       </>
                     ) : (
-                      <div className="w-44 h-44 flex items-center justify-center px-4 text-xs font-bold text-amber-700">
-                        Mở bàn trong POS để tạo QR phiên đang hiệu lực.
+                      <div className="w-44 h-44 flex flex-col items-center justify-center gap-2 px-4 text-xs font-bold text-amber-700">
+                        <span>Mở bàn để tạo QR phiên hiệu lực.</span>
+                        <button
+                          type="button"
+                          onClick={() => rotateTableQrToken?.(table.id)}
+                          className="print:hidden px-3 py-1.5 rounded-lg bg-orange-600 text-white font-bold"
+                        >
+                          Cấp mã QR ngay
+                        </button>
                       </div>
                     )}
                   </div>

@@ -1,270 +1,323 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Users,
-  Divide,
-  Phone,
-  Crown,
-  Star,
-  CheckCircle,
-  Gift,
-  X,
-  Plus,
-  Trash2,
-  Sparkles,
-  Receipt,
-  Share2,
-  Check,
-  CreditCard,
-  ArrowRight,
-  Info,
+  Users, Divide, Phone, Crown, CheckCircle, Gift, X, Plus,
+  Receipt, Sparkles, QrCode, UserCheck, Clock, ShieldCheck
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
-import { LOYALTY_MEMBERS, formatPrice } from '../data/mockData';
+import { LOYALTY_MEMBERS, formatPrice, roundToNearestThousand } from '../data/mockData';
+import VietQRPaymentModal from './VietQRPaymentModal';
 
-// Fallback sample loyalty members
-const DEFAULT_LOYALTY_MEMBERS = [
-  { phone: '0901234567', name: 'Nguyễn Văn An', tier: 'gold', points: 1450, discount: 15 },
-  { phone: '0987654321', name: 'Trần Thị Bình', tier: 'platinum', points: 3820, discount: 20 },
-  { phone: '0912345678', name: 'Lê Minh Cường', tier: 'silver', points: 720, discount: 10 },
-  { phone: '0933456789', name: 'Hoàng Mai Phương', tier: 'bronze', points: 260, discount: 5 },
-  { phone: '0977112233', name: 'Đặng Quốc Huy', tier: 'platinum', points: 5100, discount: 20 },
-];
+export const BillSplitter = ({
+  table: propTable,
+  groupMembers: propGroupMembers,
+  mode = 'customer', // 'customer' | 'pos'
+  onClose,
+  onApplyDiscount,
+  onCompleteFullSplitCheckout,
+}) => {
+  const context = (() => {
+    try {
+      return useRestaurant();
+    } catch {
+      return null;
+    }
+  })();
 
-export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers, onClose, onApplyDiscount }) => {
-  const context = useRestaurant ? useRestaurant() : null;
   const activeTable = context?.activeTable;
   const tables = context?.tables || [];
+  const tableSessions = context?.tableSessions || [];
+  const settings = context?.settings || { vatRate: 8, serviceFeePercent: 0, roundingUnit: 1000 };
+  const membersPool = context?.membersList || LOYALTY_MEMBERS;
+  const splitPayments = context?.splitPayments || {};
+  const setSessionSplitPlan = context?.setSessionSplitPlan;
+  const markSplitPartPaid = context?.markSplitPartPaid;
+  const requestPaymentVerification = context?.requestPaymentVerification;
+  const setTableMemberPhone = context?.setTableMemberPhone;
+  const lookupMember = context?.lookupMember;
+  const addToast = context?.addToast;
 
-  // Resolved table
   const table = useMemo(() => {
     if (propTable) return propTable;
     if (tables.length > 0) {
-      return tables.find((t) => t.id === activeTable) || tables.find((t) => t.currentOrder?.length > 0) || tables[0];
+      return tables.find(t => t.id === activeTable) || tables.find(t => t.currentOrder?.length > 0) || tables[0];
     }
-    return {
-      id: 1,
-      name: 'Bàn 01',
-      capacity: 4,
-      totalAmount: 420000,
-      currentOrder: [
-        { itemId: 1, name: 'Gỏi Cuốn Tôm Thịt', quantity: 2, price: 75000 },
-        { itemId: 3, name: 'Cơm Gà Nướng Mật Ong', quantity: 1, price: 145000 },
-        { itemId: 9, name: 'Trà Vải Đào Lạnh', quantity: 2, price: 55000 },
-        { itemId: 11, name: 'Bánh Flan Caramel', quantity: 2, price: 35000 },
-      ],
-    };
+    return { id: 1, name: 'Bàn 01', capacity: 4, totalAmount: 0, currentOrder: [] };
   }, [propTable, tables, activeTable]);
 
-  // Tab State: 'equal' (Chia đều) | 'itemized' (Chia theo món)
+  const currentSession = tableSessions.find(s => s.tableId === table.id && s.status === 'open') || null;
+  const sessionKey = currentSession?.id || `table-${table.id}`;
+  const activeOrders = useMemo(
+    () => (table.currentOrder || []).filter(item => item.status !== 'cancelled'),
+    [table.currentOrder]
+  );
+
+  // 3 chế độ chia: 'equal' (Chia đều) | 'itemized' (Chia theo món) | 'by_orderer' (Chia theo người gọi)
   const [activeTab, setActiveTab] = useState('equal');
+  const [splitCount, setSplitCount] = useState(Math.max(2, table.capacity || 2));
+  const [roundOption, setRoundOption] = useState(1000);
 
-  // Tab 1: Equal Split states
-  const [splitCount, setSplitCount] = useState(table.capacity || 3);
-  const [roundOption, setRoundOption] = useState(1000); // 1000, 5000, 10000, 0
-  const [copiedIndex, setCopiedIndex] = useState(null);
-
-  // Tab 2: Itemized Split members & item assignments
   const [members, setMembers] = useState(() => {
     if (propGroupMembers && propGroupMembers.length > 0) return propGroupMembers;
+    const orderers = [...new Set(activeOrders.map(it => it.addedBy).filter(Boolean))];
+    if (orderers.length > 0) {
+      return orderers.map((name, idx) => ({ id: `ord_${idx}`, name }));
+    }
     return [
       { id: 'm1', name: 'Khách A (Bạn)' },
       { id: 'm2', name: 'Khách B' },
-      { id: 'm3', name: 'Khách C' },
     ];
   });
-
   const [newMemberName, setNewMemberName] = useState('');
-
-  // Item assignment mapping: { [orderItemIndex]: memberId | 'shared' }
   const [itemAssignments, setItemAssignments] = useState(() => {
     const initial = {};
-    (table.currentOrder || []).forEach((_, idx) => {
+    activeOrders.forEach((_, idx) => {
       initial[idx] = 'shared';
     });
     return initial;
   });
 
-  // Loyalty states
+  // Loyalty lookup
   const [phoneInput, setPhoneInput] = useState('');
   const [matchedMember, setMatchedMember] = useState(null);
   const [appliedDiscount, setAppliedDiscount] = useState(0);
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [earnedPoints, setEarnedPoints] = useState(0);
 
-  const membersPool = LOYALTY_MEMBERS || DEFAULT_LOYALTY_MEMBERS;
+  // Active VietQR part
+  const [qrPart, setQrPart] = useState(null);
 
-  // Search loyalty member when phone changes
   useEffect(() => {
     const cleanPhone = phoneInput.trim();
     if (cleanPhone.length >= 9) {
-      const found = membersPool.find((m) => m.phone === cleanPhone || m.phone.endsWith(cleanPhone));
-      if (found) {
-        setMatchedMember(found);
-      } else {
-        setMatchedMember(null);
-      }
+      const found = membersPool.find(m => m.phone === cleanPhone || m.phone.endsWith(cleanPhone));
+      setMatchedMember(found || null);
     } else {
       setMatchedMember(null);
     }
   }, [phoneInput, membersPool]);
 
-  // Bill Financial Calculations
   const rawSubtotal = useMemo(() => {
-    if (table.currentOrder && table.currentOrder.length > 0) {
-      return table.currentOrder.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0);
+    if (activeOrders.length > 0) {
+      return activeOrders.reduce((sum, item) => {
+        const toppings = (item.toppings || []).reduce((s, tp) => s + Number(tp.price || 0), 0);
+        return sum + (Number(item.price || 0) + toppings) * Number(item.quantity || 1);
+      }, 0);
     }
-    return table.totalAmount || 0;
-  }, [table]);
+    return Number(table.totalAmount || 0);
+  }, [activeOrders, table.totalAmount]);
 
-  const discountAmount = useMemo(() => {
-    return Math.round((rawSubtotal * appliedDiscount) / 100);
-  }, [rawSubtotal, appliedDiscount]);
+  const discountAmount = Math.round((rawSubtotal * appliedDiscount) / 100);
+  const afterDiscount = Math.max(0, rawSubtotal - discountAmount);
+  const serviceFee = Math.round(afterDiscount * (Number(settings.serviceFeePercent) || 0) / 100);
+  const vatAmount = settings.priceIncludesVat
+    ? 0
+    : Math.round((afterDiscount + serviceFee) * Number(settings.vatRate ?? 8) / 100);
+  const billTotal = roundToNearestThousand(afterDiscount + serviceFee + vatAmount, settings.roundingUnit);
+  const depositDeducted = Math.min(billTotal, Number(currentSession?.depositCredit || 0));
+  const finalTotal = Math.max(0, billTotal - depositDeducted);
 
-  const afterDiscount = rawSubtotal - discountAmount;
-  const vatAmount = Math.round(afterDiscount * 0.08);
-  const finalTotal = afterDiscount + vatAmount;
-
-  // Equal split per person
   const perPersonRaw = finalTotal / (splitCount || 1);
   const perPersonAmount = useMemo(() => {
     if (roundOption === 0) return Math.ceil(perPersonRaw);
     return Math.ceil(perPersonRaw / roundOption) * roundOption;
   }, [perPersonRaw, roundOption]);
 
-  // Itemized split calculation for each member
-  const memberBreakdowns = useMemo(() => {
+  // Chia theo món
+  const itemizedBreakdowns = useMemo(() => {
     const numMembers = members.length || 1;
     const totals = {};
-    members.forEach((m) => {
+    members.forEach(m => {
       totals[m.id] = { items: [], subtotal: 0 };
     });
 
-    (table.currentOrder || []).forEach((item, idx) => {
+    activeOrders.forEach((item, idx) => {
       const assignedTo = itemAssignments[idx] || 'shared';
-      const itemTotal = (item.price || 0) * (item.quantity || 1);
+      const toppings = (item.toppings || []).reduce((s, tp) => s + Number(tp.price || 0), 0);
+      const itemTotal = (Number(item.price || 0) + toppings) * Number(item.quantity || 1);
 
       if (assignedTo === 'shared') {
         const share = itemTotal / numMembers;
-        members.forEach((m) => {
-          totals[m.id].items.push({
-            name: `${item.name} (chung)`,
-            amount: share,
-            isShared: true,
-          });
+        members.forEach(m => {
+          totals[m.id].items.push({ name: `${item.name} (chung)`, amount: share });
           totals[m.id].subtotal += share;
         });
       } else if (totals[assignedTo]) {
-        totals[assignedTo].items.push({
-          name: `${item.name} x${item.quantity || 1}`,
-          amount: itemTotal,
-          isShared: false,
-        });
+        totals[assignedTo].items.push({ name: `${item.name} ×${item.quantity || 1}`, amount: itemTotal });
         totals[assignedTo].subtotal += itemTotal;
       }
     });
 
-    // Apply proportional discount & VAT to each member
-    return members.map((m) => {
+    return members.map(m => {
       const memberSub = totals[m.id]?.subtotal || 0;
       const ratio = rawSubtotal > 0 ? memberSub / rawSubtotal : 1 / numMembers;
-      const memberDiscount = Math.round(discountAmount * ratio);
-      const memberVat = Math.round(vatAmount * ratio);
-      const memberFinal = memberSub - memberDiscount + memberVat;
-
+      const memberFinal = (memberSub - discountAmount * ratio) + (serviceFee + vatAmount) * ratio;
       return {
-        member: m,
+        id: `itemized-${m.id}`,
+        label: m.name,
         items: totals[m.id]?.items || [],
         subtotal: memberSub,
-        discount: memberDiscount,
-        vat: memberVat,
-        finalTotal: Math.ceil(memberFinal / 1000) * 1000,
+        amount: Math.max(0, Math.ceil(memberFinal / 1000) * 1000),
       };
     });
-  }, [members, table.currentOrder, itemAssignments, rawSubtotal, discountAmount, vatAmount]);
+  }, [members, activeOrders, itemAssignments, rawSubtotal, discountAmount, serviceFee, vatAmount]);
 
-  // Handle Add Member
+  // Chia theo người gọi (dựa theo item.addedBy)
+  const ordererBreakdowns = useMemo(() => {
+    const grouped = new Map();
+    activeOrders.forEach(item => {
+      const who = item.addedBy || 'Khách chung';
+      const toppings = (item.toppings || []).reduce((s, tp) => s + Number(tp.price || 0), 0);
+      const lineTotal = (Number(item.price || 0) + toppings) * Number(item.quantity || 1);
+      if (!grouped.has(who)) grouped.set(who, { items: [], subtotal: 0 });
+      grouped.get(who).items.push({ name: `${item.name} ×${item.quantity || 1}`, amount: lineTotal });
+      grouped.get(who).subtotal += lineTotal;
+    });
+    if (grouped.size === 0) {
+      grouped.set('Khách chung', { items: [], subtotal: rawSubtotal });
+    }
+    const entries = [...grouped.entries()];
+    return entries.map(([who, data], idx) => {
+      const ratio = rawSubtotal > 0 ? data.subtotal / rawSubtotal : 1 / entries.length;
+      const finalPart = (data.subtotal - discountAmount * ratio) + (serviceFee + vatAmount) * ratio;
+      return {
+        id: `orderer-${who}-${idx}`,
+        label: who,
+        items: data.items,
+        subtotal: data.subtotal,
+        amount: Math.max(0, Math.ceil(finalPart / 1000) * 1000),
+      };
+    });
+  }, [activeOrders, rawSubtotal, discountAmount, serviceFee, vatAmount]);
+
+  const currentParts = useMemo(() => {
+    const savedParts = splitPayments[sessionKey]?.parts || [];
+    const mergeStatus = (part) => {
+      const prev = savedParts.find(p => p.id === part.id);
+      return prev ? { ...part, status: prev.status, method: prev.method, paidAt: prev.paidAt, claimedAt: prev.claimedAt } : { ...part, status: 'unpaid' };
+    };
+    if (activeTab === 'equal') {
+      return Array.from({ length: splitCount }).map((_, i) => mergeStatus({
+        id: `equal-${splitCount}-${i + 1}`,
+        label: `Phần #${i + 1}`,
+        amount: perPersonAmount,
+      }));
+    }
+    if (activeTab === 'itemized') {
+      return itemizedBreakdowns.map(mergeStatus);
+    }
+    return ordererBreakdowns.map(mergeStatus);
+  }, [activeTab, splitCount, perPersonAmount, itemizedBreakdowns, ordererBreakdowns, splitPayments, sessionKey]);
+
+  const syncPlanToStore = (partsList) => {
+    setSessionSplitPlan?.(sessionKey, {
+      mode: activeTab,
+      total: finalTotal,
+      parts: partsList,
+    });
+  };
+
+  useEffect(() => {
+    if (!setSessionSplitPlan || currentParts.length === 0) return;
+    const saved = splitPayments[sessionKey];
+    const sameMode = saved?.mode === activeTab;
+    const sameLength = saved?.parts?.length === currentParts.length;
+    const sameAmounts = sameLength && saved.parts.every((p, idx) => p.id === currentParts[idx].id && p.amount === currentParts[idx].amount);
+    if (!sameMode || !sameAmounts) {
+      syncPlanToStore(currentParts);
+    }
+  }, [activeTab, currentParts, sessionKey]);
+
+  const paidAmountTotal = currentParts
+    .filter(p => p.status === 'paid')
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const pendingVerificationCount = currentParts.filter(p => p.status === 'pending_verification').length;
+  const remainingAmount = Math.max(0, finalTotal - paidAmountTotal);
+  const isFullyPaid = finalTotal > 0 && paidAmountTotal >= finalTotal;
+
   const handleAddMember = () => {
     const name = newMemberName.trim() || `Khách ${members.length + 1}`;
-    const newId = `m_${Date.now()}`;
-    setMembers((prev) => [...prev, { id: newId, name }]);
+    setMembers(prev => [...prev, { id: `m_${Date.now()}`, name }]);
     setNewMemberName('');
   };
 
   const handleRemoveMember = (id) => {
     if (members.length <= 1) return;
-    setMembers((prev) => prev.filter((m) => m.id !== id));
-    // Reset any assignment pointing to removed member to 'shared'
-    setItemAssignments((prev) => {
+    setMembers(prev => prev.filter(m => m.id !== id));
+    setItemAssignments(prev => {
       const updated = { ...prev };
-      Object.keys(updated).forEach((k) => {
+      Object.keys(updated).forEach(k => {
         if (updated[k] === id) updated[k] = 'shared';
       });
       return updated;
     });
   };
 
-  // Apply Loyalty Discount
   const handleApplyLoyaltyDiscount = () => {
     if (!matchedMember) return;
     setAppliedDiscount(matchedMember.discount);
     const calculatedPoints = Math.floor(finalTotal / 10000);
     setEarnedPoints(calculatedPoints);
     setAppliedSuccess(true);
-
-    if (typeof onApplyDiscount === 'function') {
-      onApplyDiscount(matchedMember.discount);
-    }
+    lookupMember?.(matchedMember.phone);
+    setTableMemberPhone?.(sessionKey, matchedMember.phone);
+    onApplyDiscount?.(matchedMember.discount);
   };
 
-  // Quick fill phone number helper
-  const handlePickSamplePhone = (phone) => {
-    setPhoneInput(phone);
+  const handleOpenPartQR = (part) => {
+    syncPlanToStore(currentParts);
+    setQrPart(part);
   };
 
-  // Tier badge and styling
-  const getTierConfig = (tier) => {
-    switch (tier) {
-      case 'bronze':
-        return {
-          label: 'Hội Viên Đồng',
-          gradient: 'from-amber-700 via-amber-800 to-amber-900',
-          border: 'border-amber-600',
-          textColor: 'text-amber-200',
-          badgeBg: 'bg-amber-600/40 text-amber-200',
-        };
-      case 'silver':
-        return {
-          label: 'Hội Viên Bạc',
-          gradient: 'from-slate-500 via-gray-600 to-zinc-700',
-          border: 'border-slate-400',
-          textColor: 'text-slate-100',
-          badgeBg: 'bg-slate-400/30 text-white',
-        };
-      case 'gold':
-        return {
-          label: 'Hội Viên Vàng',
-          gradient: 'from-yellow-500 via-amber-500 to-yellow-600',
-          border: 'border-yellow-300',
-          textColor: 'text-yellow-100',
-          badgeBg: 'bg-yellow-400/30 text-yellow-100',
-        };
-      case 'platinum':
-        return {
-          label: 'Hội Viên Bạch Kim',
-          gradient: 'from-purple-700 via-indigo-700 to-purple-900',
-          border: 'border-purple-400',
-          textColor: 'text-purple-100',
-          badgeBg: 'bg-purple-400/30 text-purple-100',
-        };
-      default:
-        return {
-          label: 'Thành Viên',
-          gradient: 'from-gray-700 to-gray-800',
-          border: 'border-gray-500',
-          textColor: 'text-gray-200',
-          badgeBg: 'bg-gray-600 text-white',
-        };
+  const renderPartActions = (part) => {
+    if (part.status === 'paid') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-black text-emerald-800">
+          <CheckCircle className="w-3.5 h-3.5" /> Đã thanh toán
+        </span>
+      );
     }
+    if (mode === 'customer') {
+      return (
+        <div className="flex items-center gap-1.5">
+          {part.status === 'pending_verification' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">
+              <Clock className="w-3 h-3" /> Chờ đối soát
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={part.amount <= 0}
+            onClick={() => handleOpenPartQR(part)}
+            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 px-3 py-1.5 text-[11px] font-black text-white"
+          >
+            <QrCode className="w-3.5 h-3.5" /> QR phần này
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {part.status === 'pending_verification' && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+            Khách báo đã CK
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => handleOpenPartQR(part)}
+          className="rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800"
+        >
+          QR
+        </button>
+        <button
+          type="button"
+          onClick={() => markSplitPartPaid?.(sessionKey, part.id, 'cash')}
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-black text-white"
+        >
+          Xác nhận đã thu
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -278,7 +331,7 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-dark-900 via-gray-900 to-dark-800 p-5 text-white flex-shrink-0">
+        <div className="bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 p-5 text-white flex-shrink-0">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400">
@@ -294,7 +347,7 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
                   </span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
-                  Chia Hóa Đơn & Tích Điểm
+                  Chia Hóa Đơn & Thanh Toán Từng Phần
                 </h2>
               </div>
             </div>
@@ -308,49 +361,63 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
             </button>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex gap-2 mt-4 bg-white/10 rounded-2xl p-1.5 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setActiveTab('equal')}
-              className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all duration-200 ${
-                activeTab === 'equal'
-                  ? 'bg-orange-500 text-white shadow-md'
-                  : 'text-gray-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Divide className="w-4 h-4" />
-              Chia đều
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('itemized')}
-              className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all duration-200 ${
-                activeTab === 'itemized'
-                  ? 'bg-orange-500 text-white shadow-md'
-                  : 'text-gray-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Receipt className="w-4 h-4" />
-              Chia theo món
-            </button>
+          {/* 3 Navigation Tabs */}
+          <div className="grid grid-cols-3 gap-1.5 mt-4 bg-white/10 rounded-2xl p-1.5 backdrop-blur-md">
+            {[
+              { id: 'equal', label: 'Chia đều', icon: Divide },
+              { id: 'itemized', label: 'Chia theo món', icon: Receipt },
+              { id: 'by_orderer', label: 'Theo người gọi', icon: UserCheck },
+            ].map(tab => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                    activeTab === tab.id
+                      ? 'bg-orange-500 text-white shadow-md'
+                      : 'text-gray-300 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+          {/* Thanh tiến độ đã thu các phần */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-bold text-gray-700">Đã thu: </span>
+              <span className="font-black text-emerald-700">{formatPrice(paidAmountTotal)}</span>
+              <span className="text-gray-500"> / {formatPrice(finalTotal)}</span>
+              {pendingVerificationCount > 0 && (
+                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  {pendingVerificationCount} phần chờ đối soát
+                </span>
+              )}
+            </div>
+            <span className={`font-black ${remainingAmount === 0 ? 'text-emerald-700' : 'text-orange-700'}`}>
+              {remainingAmount === 0 ? '✓ Đã đủ tiền' : `Còn thiếu: ${formatPrice(remainingAmount)}`}
+            </span>
+          </div>
+
           {/* TAB 1: CHIA ĐỀU */}
           {activeTab === 'equal' && (
-            <div className="space-y-5 animate-fade-in">
-              {/* Diners Count Stepper */}
+            <div className="space-y-4">
               <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
                 <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 font-bold text-gray-800 text-sm sm:text-base">
+                  <div className="flex items-center gap-2 font-bold text-gray-800 text-sm">
                     <Users className="w-5 h-5 text-orange-500" />
                     <span>Số người chia hóa đơn</span>
                   </div>
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
-                    {splitCount} người
+                    {splitCount} phần
                   </span>
                 </div>
 
@@ -358,40 +425,38 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
                   <span className="text-xs text-gray-500 pl-2">Số phần cần chia:</span>
                   <div className="flex items-center gap-3">
                     <button
-                      onClick={() => setSplitCount((c) => Math.max(1, c - 1))}
+                      type="button"
+                      onClick={() => setSplitCount(c => Math.max(1, c - 1))}
                       disabled={splitCount <= 1}
-                      className="w-9 h-9 rounded-xl bg-gray-100 disabled:opacity-40 text-gray-700 hover:bg-gray-200 flex items-center justify-center font-bold text-lg active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl bg-gray-100 disabled:opacity-40 text-gray-700 font-bold text-lg"
                     >
                       -
                     </button>
-                    <span className="w-8 text-center font-black text-gray-900 text-lg">
-                      {splitCount}
-                    </span>
+                    <span className="w-8 text-center font-black text-gray-900 text-lg">{splitCount}</span>
                     <button
-                      onClick={() => setSplitCount((c) => Math.min(20, c + 1))}
-                      className="w-9 h-9 rounded-xl bg-orange-500 text-white hover:bg-orange-600 flex items-center justify-center font-bold text-lg active:scale-95 transition-all shadow-md shadow-orange-500/20"
+                      type="button"
+                      onClick={() => setSplitCount(c => Math.min(20, c + 1))}
+                      className="w-9 h-9 rounded-xl bg-orange-500 text-white font-bold text-lg"
                     >
                       +
                     </button>
                   </div>
                 </div>
 
-                {/* Rounding presets */}
-                <div className="mt-3 flex items-center gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs text-gray-500">Làm tròn:</span>
                   {[
                     { label: '1.000đ', val: 1000 },
                     { label: '5.000đ', val: 5000 },
                     { label: '10.000đ', val: 10000 },
                     { label: 'Chính xác', val: 0 },
-                  ].map((r) => (
+                  ].map(r => (
                     <button
                       key={r.val}
+                      type="button"
                       onClick={() => setRoundOption(r.val)}
-                      className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${
-                        roundOption === r.val
-                          ? 'bg-orange-500 text-white shadow-sm'
-                          : 'bg-gray-200/80 text-gray-700 hover:bg-gray-300'
+                      className={`text-xs px-2.5 py-1 rounded-lg font-medium ${
+                        roundOption === r.val ? 'bg-orange-500 text-white' : 'bg-gray-200/80 text-gray-700'
                       }`}
                     >
                       {r.label}
@@ -400,89 +465,47 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
                 </div>
               </div>
 
-              {/* Per Person Big Card */}
-              <div className="bg-gradient-to-br from-orange-500 via-amber-500 to-orange-600 rounded-3xl p-6 text-white shadow-xl shadow-orange-500/20 text-center relative overflow-hidden">
-                <div className="absolute -right-6 -bottom-6 w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none" />
-                <span className="text-xs uppercase tracking-widest font-extrabold text-orange-100">
-                  Mỗi người thanh toán
-                </span>
-                <div className="text-3xl sm:text-4xl font-black my-1 text-white tracking-tight">
-                  {formatPrice(perPersonAmount)}
-                </div>
-                <p className="text-xs text-orange-100">
-                  Đã bao gồm VAT 8%{appliedDiscount > 0 ? ` và ưu đãi -${appliedDiscount}%` : ''}
-                </p>
-
-                {/* Split list preview */}
-                <div className="mt-5 pt-4 border-t border-white/20 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {Array.from({ length: Math.min(splitCount, 6) }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="bg-white/15 rounded-xl p-2 text-left flex items-center justify-between text-xs"
-                    >
-                      <span className="font-semibold text-white truncate">Khách #{i + 1}</span>
-                      <span className="font-bold text-yellow-200">
-                        {formatPrice(perPersonAmount)}
-                      </span>
+              <div className="space-y-2">
+                {currentParts.map(part => (
+                  <div key={part.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm">
+                    <div>
+                      <p className="text-sm font-black text-gray-900">{part.label}</p>
+                      <p className="text-sm font-black text-orange-600">{formatPrice(part.amount)}</p>
                     </div>
-                  ))}
-                  {splitCount > 6 && (
-                    <div className="bg-white/10 rounded-xl p-2 text-center text-xs text-white/80 col-span-2 sm:col-span-3">
-                      ... và {splitCount - 6} người khác
-                    </div>
-                  )}
-                </div>
+                    {renderPartActions(part)}
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
           {/* TAB 2: CHIA THEO MÓN */}
           {activeTab === 'itemized' && (
-            <div className="space-y-5 animate-fade-in">
-              {/* Member Management Bar */}
-              <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 font-bold text-gray-800 text-sm">
-                    <Users className="w-4 h-4 text-orange-500" />
-                    <span>Danh sách người cùng bàn ({members.length})</span>
-                  </div>
+            <div className="space-y-4">
+              <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100 space-y-3">
+                <div className="flex items-center gap-2 font-bold text-gray-800 text-sm">
+                  <Users className="w-4 h-4 text-orange-500" />
+                  <span>Danh sách người cùng bàn ({members.length})</span>
                 </div>
-
-                <div className="flex gap-2 mb-3">
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={newMemberName}
-                    onChange={(e) => setNewMemberName(e.target.value)}
+                    onChange={e => setNewMemberName(e.target.value)}
                     placeholder="Nhập tên người bạn..."
-                    className="flex-1 px-3.5 py-2 text-xs sm:text-sm bg-white rounded-xl border border-gray-200"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddMember();
-                    }}
+                    className="flex-1 px-3.5 py-2 text-xs bg-white rounded-xl border border-gray-200"
+                    onKeyDown={e => { if (e.key === 'Enter') handleAddMember(); }}
                   />
-                  <button
-                    type="button"
-                    onClick={handleAddMember}
-                    className="px-4 py-2 bg-orange-500 text-white rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1 hover:bg-orange-600 transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Thêm
+                  <button type="button" onClick={handleAddMember} className="px-4 py-2 bg-orange-500 text-white rounded-xl font-bold text-xs flex items-center gap-1">
+                    <Plus className="w-4 h-4" /> Thêm
                   </button>
                 </div>
-
-                {/* Member Badges */}
                 <div className="flex flex-wrap gap-2">
-                  {members.map((m) => (
-                    <div
-                      key={m.id}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white rounded-full border border-gray-200 text-xs font-semibold text-gray-800 shadow-sm"
-                    >
+                  {members.map(m => (
+                    <div key={m.id} className="inline-flex items-center gap-1.5 px-3 py-1 bg-white rounded-full border border-gray-200 text-xs font-semibold text-gray-800">
                       <span>👤 {m.name}</span>
                       {members.length > 1 && (
-                        <button
-                          onClick={() => handleRemoveMember(m.id)}
-                          className="text-gray-400 hover:text-red-500 ml-1"
-                          title="Xóa người này"
-                        >
+                        <button type="button" onClick={() => handleRemoveMember(m.id)} className="text-gray-400 hover:text-red-500">
                           <X className="w-3 h-3" />
                         </button>
                       )}
@@ -491,274 +514,207 @@ export const BillSplitter = ({ table: propTable, groupMembers: propGroupMembers,
                 </div>
               </div>
 
-              {/* Items Allocation Table */}
-              <div>
-                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-                  Phân bổ món ăn cho từng người
-                </h4>
-
-                <div className="space-y-2">
-                  {(table.currentOrder || []).map((item, idx) => {
-                    const currentAssign = itemAssignments[idx] || 'shared';
-                    const itemTotal = (item.price || 0) * (item.quantity || 1);
-
-                    return (
-                      <div
-                        key={idx}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 rounded-2xl border border-gray-100 gap-2.5"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-gray-900 truncate">
-                              {item.name}
-                            </span>
-                            <span className="text-xs text-gray-500">x{item.quantity || 1}</span>
-                          </div>
-                          <span className="text-xs font-bold text-orange-600">
-                            {formatPrice(itemTotal)}
-                          </span>
-                        </div>
-
-                        {/* Assign dropdown */}
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-gray-500 whitespace-nowrap">Người trả:</span>
-                          <select
-                            value={currentAssign}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setItemAssignments((prev) => ({ ...prev, [idx]: val }));
-                            }}
-                            className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-800"
-                          >
-                            <option value="shared">👥 Chia đều cả bàn</option>
-                            {members.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                👤 {m.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+              <div className="space-y-2">
+                {activeOrders.map((item, idx) => {
+                  const toppings = (item.toppings || []).reduce((s, tp) => s + Number(tp.price || 0), 0);
+                  const itemTotal = (Number(item.price || 0) + toppings) * Number(item.quantity || 1);
+                  return (
+                    <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 rounded-2xl border border-gray-100 gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs text-gray-900 truncate">{item.name} ×{item.quantity || 1}</p>
+                        <span className="text-xs font-bold text-orange-600">{formatPrice(itemTotal)}</span>
                       </div>
-                    );
-                  })}
-                </div>
+                      <select
+                        value={itemAssignments[idx] || 'shared'}
+                        onChange={e => setItemAssignments(prev => ({ ...prev, [idx]: e.target.value }))}
+                        className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-800"
+                      >
+                        <option value="shared">👥 Chia đều cả bàn</option>
+                        {members.map(m => (
+                          <option key={m.id} value={m.id}>👤 {m.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Members Total Breakdown Cards */}
-              <div className="space-y-2.5 pt-2">
-                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                  Tổng tiền mỗi người cần trả
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {memberBreakdowns.map((b) => (
-                    <div
-                      key={b.member.id}
-                      className="p-4 bg-white rounded-2xl border border-gray-200 shadow-sm space-y-2 hover:border-orange-300 transition-all"
-                    >
-                      <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                        <span className="font-extrabold text-sm text-gray-900">
-                          👤 {b.member.name}
-                        </span>
-                        <span className="font-black text-base text-orange-600">
-                          {formatPrice(b.finalTotal)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1 text-xs text-gray-500">
-                        <div className="flex justify-between">
-                          <span>Tiền món ({b.items.length} món)</span>
-                          <span>{formatPrice(b.subtotal)}</span>
-                        </div>
-                        {b.discount > 0 && (
-                          <div className="flex justify-between text-emerald-600 font-medium">
-                            <span>Ưu đãi hội viên</span>
-                            <span>-{formatPrice(b.discount)}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between">
-                          <span>VAT (8%)</span>
-                          <span>+{formatPrice(b.vat)}</span>
-                        </div>
-                      </div>
+              <div className="space-y-2">
+                {currentParts.map(part => (
+                  <div key={part.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm">
+                    <div>
+                      <p className="text-sm font-black text-gray-900">👤 {part.label}</p>
+                      <p className="text-xs text-gray-500">{part.items?.length || 0} món · <b className="text-orange-600">{formatPrice(part.amount)}</b></p>
                     </div>
-                  ))}
-                </div>
+                    {renderPartActions(part)}
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* TOTAL BILL SUMMARY SECTION */}
-          <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200 space-y-2 text-sm">
+          {/* TAB 3: CHIA THEO NGƯỜI GỌI */}
+          {activeTab === 'by_orderer' && (
+            <div className="space-y-3">
+              <p className="text-xs text-gray-600">
+                Tự động gom món theo tên người đã thêm món vào giỏ nhóm (<code className="bg-gray-100 px-1 rounded">addedBy</code>):
+              </p>
+              {currentParts.map(part => (
+                <div key={part.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+                    <div>
+                      <p className="text-sm font-black text-gray-900">👤 {part.label}</p>
+                      <p className="text-base font-black text-orange-600">{formatPrice(part.amount)}</p>
+                    </div>
+                    {renderPartActions(part)}
+                  </div>
+                  <div className="space-y-1 text-xs text-gray-600">
+                    {(part.items || []).map((it, idx) => (
+                      <div key={idx} className="flex justify-between">
+                        <span className="truncate pr-2">{it.name}</span>
+                        <span className="font-bold flex-shrink-0">{formatPrice(it.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Tóm tắt hóa đơn */}
+          <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200 space-y-1.5 text-xs">
             <div className="flex justify-between text-gray-600">
-              <span>Tổng tiền món (tạm tính)</span>
+              <span>Tạm tính món</span>
               <span className="font-semibold text-gray-900">{formatPrice(rawSubtotal)}</span>
             </div>
-
             {appliedDiscount > 0 && (
               <div className="flex justify-between text-emerald-600 font-medium">
                 <span>Ưu đãi thành viên ({appliedDiscount}%)</span>
                 <span>-{formatPrice(discountAmount)}</span>
               </div>
             )}
-
+            {serviceFee > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span>Phí phục vụ ({settings.serviceFeePercent}%)</span>
+                <span>+{formatPrice(serviceFee)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-gray-600">
-              <span>Thuế GTGT / VAT (8%)</span>
-              <span className="font-semibold text-gray-900">+{formatPrice(vatAmount)}</span>
+              <span>VAT ({settings.vatRate ?? 8}%)</span>
+              <span>{settings.priceIncludesVat ? 'Đã gồm' : `+${formatPrice(vatAmount)}`}</span>
             </div>
-
-            <div className="border-t border-gray-200 pt-2 flex justify-between items-center text-base sm:text-lg font-black text-gray-900">
-              <span>Tổng thanh toán</span>
-              <span className="text-orange-600">{formatPrice(finalTotal)}</span>
+            <div className="border-t border-gray-200 pt-2 flex justify-between items-center text-sm font-black text-gray-900">
+              <span>Tổng hóa đơn bàn</span>
+              <span className="text-orange-600 text-base">{formatPrice(finalTotal)}</span>
             </div>
           </div>
 
-          {/* LOYALTY MEMBER SECTION */}
-          <div className="bg-white rounded-3xl p-5 border-2 border-orange-100 shadow-md space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Crown className="w-5 h-5 text-amber-500" />
-                <h3 className="font-black text-gray-900 text-sm sm:text-base">
-                  Ưu Đãi Hội Viên & Tích Điểm
-                </h3>
-              </div>
-              <span className="text-[11px] font-semibold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
-                Loyalty Panel
-              </span>
+          {/* Tra cứu thành viên */}
+          <div className="bg-white rounded-3xl p-4 border-2 border-orange-100 space-y-3">
+            <div className="flex items-center gap-2">
+              <Crown className="w-5 h-5 text-amber-500" />
+              <h3 className="font-black text-gray-900 text-sm">Ưu Đãi Thành Viên (5%–20%) & Tích Điểm</h3>
             </div>
-
-            {/* Phone Input */}
-            <div>
-              <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
-                Nhập số điện thoại khách hàng
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="Ví dụ: 0901234567, 0987654321..."
-                  className="w-full pl-10 pr-4 py-3 bg-gray-50 rounded-2xl border border-gray-200 text-sm font-semibold text-gray-800"
-                />
-              </div>
-
-              {/* Sample Quick Pick */}
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
-                <span>Gợi ý SĐT mẫu:</span>
-                {membersPool.slice(0, 3).map((m) => (
-                  <button
-                    key={m.phone}
-                    type="button"
-                    onClick={() => handlePickSamplePhone(m.phone)}
-                    className="px-2 py-0.5 bg-gray-100 hover:bg-orange-100 hover:text-orange-700 rounded-md font-medium text-gray-600 transition-colors"
-                  >
-                    {m.phone} ({m.tier})
-                  </button>
-                ))}
-              </div>
+            <div className="relative">
+              <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="tel"
+                inputMode="tel"
+                value={phoneInput}
+                onChange={e => setPhoneInput(e.target.value)}
+                placeholder="Nhập SĐT (VD: 0901234567, 0987654321)..."
+                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 rounded-2xl border border-gray-200 text-xs font-semibold text-gray-800"
+              />
             </div>
-
-            {/* Found Loyalty Card */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+              <span>SĐT mẫu:</span>
+              {membersPool.slice(0, 3).map(m => (
+                <button
+                  key={m.phone}
+                  type="button"
+                  onClick={() => setPhoneInput(m.phone)}
+                  className="px-2 py-0.5 bg-gray-100 hover:bg-orange-100 rounded-md font-medium text-gray-700"
+                >
+                  {m.phone} ({m.discount}%)
+                </button>
+              ))}
+            </div>
             {matchedMember && (
-              <div className="animate-fade-in space-y-3">
-                {(() => {
-                  const tierCfg = getTierConfig(matchedMember.tier);
-                  return (
-                    <div
-                      className={`rounded-2xl p-4 sm:p-5 text-white bg-gradient-to-r ${tierCfg.gradient} border ${tierCfg.border} shadow-lg relative overflow-hidden`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-2 bg-black/20 backdrop-blur-md">
-                            <Crown className="w-3.5 h-3.5" />
-                            <span>{tierCfg.label}</span>
-                          </div>
-                          <h4 className="font-black text-lg sm:text-xl text-white">
-                            {matchedMember.name}
-                          </h4>
-                          <p className="text-xs text-white/80">{matchedMember.phone}</p>
-                        </div>
-
-                        <div className="text-right">
-                          <span className="text-[11px] uppercase tracking-wider text-white/70 block">
-                            Điểm tích lũy
-                          </span>
-                          <span className="text-xl sm:text-2xl font-black text-yellow-300">
-                            {matchedMember.points.toLocaleString('vi-VN')}
-                          </span>
-                          <span className="text-[11px] text-white/80 block">điểm</span>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 pt-3 border-t border-white/20 flex items-center justify-between text-xs">
-                        <span className="text-white/90">
-                          Quyền lợi hạng: <strong>Giảm {matchedMember.discount}% tổng bill</strong>
-                        </span>
-                        <span className="font-bold text-yellow-200">
-                          +{Math.floor(finalTotal / 10000)} điểm hóa đơn này
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Apply Button */}
+              <div className="rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 p-3.5 text-white flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black">{matchedMember.name} · {matchedMember.tier?.toUpperCase()}</p>
+                  <p className="text-[11px] text-white/90">Giảm {matchedMember.discount}% · +{Math.floor(finalTotal / 10000)} điểm</p>
+                </div>
                 <button
                   type="button"
                   onClick={handleApplyLoyaltyDiscount}
-                  className={`w-full py-3 px-5 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition-all duration-200 shadow-md ${
-                    appliedDiscount === matchedMember.discount
-                      ? 'bg-emerald-600 text-white cursor-default'
-                      : 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white active:scale-95'
-                  }`}
+                  className="rounded-xl bg-white px-3 py-1.5 text-xs font-black text-orange-700"
                 >
-                  {appliedDiscount === matchedMember.discount ? (
-                    <>
-                      <CheckCircle className="w-5 h-5 text-white" />
-                      Đã áp dụng giảm {matchedMember.discount}%
-                    </>
-                  ) : (
-                    <>
-                      <Gift className="w-5 h-5" />
-                      Áp dụng ưu đãi giảm {matchedMember.discount}%
-                    </>
-                  )}
+                  {appliedDiscount === matchedMember.discount ? '✓ Đã áp' : 'Áp dụng'}
                 </button>
               </div>
             )}
-
-            {/* Success Animation & Point Accrual Feedback */}
             {appliedSuccess && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3 animate-fade-in">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center flex-shrink-0 shadow-md">
-                  <Sparkles className="w-5 h-5 animate-spin" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm text-emerald-900">
-                    Áp dụng ưu đãi thành công!
-                  </p>
-                  <p className="text-xs text-emerald-700 mt-0.5">
-                    Hóa đơn này sẽ tích lũy thêm <strong>+{earnedPoints} điểm</strong> cho hội viên sau khi thanh toán.
-                  </p>
-                </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 flex items-center gap-2 text-xs text-emerald-800 font-bold">
+                <Sparkles className="w-4 h-4 text-emerald-600" />
+                <span>Đã áp ưu đãi -{appliedDiscount}% · Sẽ cộng +{earnedPoints} điểm khi chốt bill!</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3 flex-shrink-0">
+        {/* Footer */}
+        <div className="p-4 bg-gray-50 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+          {mode === 'pos' && (
+            <button
+              type="button"
+              disabled={!isFullyPaid}
+              onClick={() => {
+                onCompleteFullSplitCheckout?.({ discountPercent: appliedDiscount, memberPhone: matchedMember?.phone });
+                onClose?.();
+              }}
+              className="flex-1 min-h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:text-gray-600 px-4 text-xs font-black text-white flex items-center justify-center gap-1.5"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {isFullyPaid ? 'Đóng hóa đơn (Đã thu đủ)' : `Chờ thu đủ (${formatPrice(remainingAmount)} còn lại)`}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-3 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-sm transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs"
           >
             Đóng
           </button>
         </div>
       </div>
+
+      {qrPart && (
+        <VietQRPaymentModal
+          isOpen={Boolean(qrPart)}
+          tableNumber={table.id}
+          orderId={`CHIA-${table.id}-${qrPart.id.slice(-4).toUpperCase()}`}
+          amount={qrPart.amount}
+          mode={mode}
+          allowTip={mode === 'customer'}
+          splitLabel={qrPart.label}
+          onNotifyTransfer={(info) => {
+            requestPaymentVerification?.({
+              tableId: table.id,
+              amount: info.amount,
+              tipAmount: info.tipAmount,
+              transferContent: info.transferContent,
+              splitPartId: qrPart.id,
+              splitLabel: qrPart.label,
+            });
+            addToast?.(`Đã báo thu ngân đối soát phần "${qrPart.label}".`, 'info');
+          }}
+          onSuccess={() => {
+            markSplitPartPaid?.(sessionKey, qrPart.id, 'transfer');
+          }}
+          onClose={() => setQrPart(null)}
+        />
+      )}
     </div>
   );
 };

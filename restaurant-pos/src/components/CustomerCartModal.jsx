@@ -31,6 +31,8 @@ const CustomerCartModal = ({
   currentMenuItems = [],
   promotions = [],
   settings = {},
+  canSubmitOrder = true,
+  tableHostName = '',
   onRefreshCartPrice,
   lang = 'vi',
   darkMode = false,
@@ -322,11 +324,19 @@ const CustomerCartModal = ({
                   <div className="text-center py-12 space-y-2">
                     <ShoppingBag className={`w-12 h-12 mx-auto ${textMuted} opacity-40`} />
                     <p className={`font-bold ${largeText ? 'text-base' : 'text-sm'} ${textMuted}`}>{t(lang, 'emptyCart')}</p>
+                    <p className={`text-xs ${textMuted}`}>Chọn món từ thực đơn để bắt đầu gọi món cho bàn.</p>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="mt-2 rounded-xl bg-orange-500 px-4 py-2 text-xs font-black text-white"
+                    >
+                      Xem thực đơn
+                    </button>
                     {sentOrders.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setActiveTab('sent')}
-                        className="text-xs font-black text-emerald-600 hover:underline mt-1"
+                        className="block mx-auto text-xs font-black text-emerald-600 hover:underline mt-1"
                       >
                         Xem {sentOrders.length} món đã gửi bếp →
                       </button>
@@ -595,13 +605,24 @@ const CustomerCartModal = ({
                   <div className="flex justify-between"><span>Tạm tính</span><span>{formatPrice(cartSubtotal)}</span></div>
                   {discountAmount > 0 && <div className="flex justify-between text-emerald-600"><span>Giảm giá</span><span>-{formatPrice(discountAmount)}</span></div>}
                   {serviceFee > 0 && <div className="flex justify-between"><span>Phí phục vụ ({settings.serviceFeePercent}%)</span><span>{formatPrice(serviceFee)}</span></div>}
-                  <div className="flex justify-between"><span>VAT ({settings.vatRate ?? 8}%)</span><span>{formatPrice(vat)}</span></div>
+                  <div className="flex justify-between">
+                    <span>VAT ({settings.vatRate ?? 8}%)</span>
+                    <span>{settings.priceIncludesVat ? t(lang, 'vatIncludedNote') : formatPrice(vat)}</span>
+                  </div>
+                  <p className={`text-[10px] ${textMuted}`}>
+                    ({settings.priceIncludesVat ? t(lang, 'vatIncludedNote') : t(lang, 'vatExcludedNote')})
+                  </p>
                   {cartTotal !== totalBeforeRounding && <div className="flex justify-between"><span>Làm tròn ({roundUnit}đ)</span><span>{formatPrice(cartTotal - totalBeforeRounding)}</span></div>}
                 </div>
+                {!canSubmitOrder && orderMode === 'dinein' && (
+                  <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-900">
+                    🔒 {t(lang, 'hostOnlyNotice')} ({tableHostName || 'Chủ bàn'}).
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleConfirmSend}
-                  disabled={isSending}
+                  disabled={isSending || (!canSubmitOrder && orderMode === 'dinein')}
                   className="w-full min-h-11 py-3.5 rounded-2xl bg-[var(--brand)] hover:bg-[#D84F08] disabled:opacity-60 text-[#1F1B16] font-black text-sm shadow-sm flex items-center justify-center gap-2 btn-press"
                 >
                   <Send className="w-4 h-4" />

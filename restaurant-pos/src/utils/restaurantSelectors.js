@@ -141,3 +141,47 @@ export const selectInvoicesInRange = (invoices = [], start, end) => {
     return createdAt >= startTime && createdAt < endTime;
   });
 };
+
+export const removeVietnameseTones = (value = '') => (
+  String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim()
+);
+
+export const getEstimatedPrepMinutes = (itemId, menuItems = [], kitchenHistory = []) => {
+  const matchedDurations = [];
+  (kitchenHistory || []).forEach(entry => {
+    const startMs = new Date(entry.startedAt || entry.createdAt).getTime();
+    const endMs = new Date(entry.completedAt).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return;
+    const mins = Math.max(1, Math.round((endMs - startMs) / 60000));
+    const entryItems = entry.items || [];
+    if (entryItems.some(it => Number(it.itemId) === Number(itemId))) {
+      matchedDurations.push(mins);
+    }
+  });
+  if (matchedDurations.length > 0) {
+    return Math.round(matchedDurations.reduce((sum, v) => sum + v, 0) / matchedDurations.length);
+  }
+  const menuItem = (menuItems || []).find(item => Number(item.id) === Number(itemId));
+  return Number(menuItem?.prepTime) || 12;
+};
+
+export const mergeCartLines = (currentLines = [], incomingLines = []) => {
+  const byId = new Map();
+  [...currentLines, ...incomingLines].forEach(line => {
+    if (!line?.cartId) return;
+    const prev = byId.get(line.cartId);
+    const prevTs = Number(prev?.updatedAt || 0);
+    const nextTs = Number(line.updatedAt || 0);
+    if (!prev || nextTs >= prevTs) {
+      byId.set(line.cartId, line);
+    }
+  });
+  const cutoff = Date.now() - 120000;
+  return [...byId.values()].filter(line => !(line.removed && Number(line.updatedAt || 0) < cutoff));
+};

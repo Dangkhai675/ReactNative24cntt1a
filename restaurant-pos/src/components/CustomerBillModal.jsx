@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Receipt, CreditCard, Bell, Users, CheckCircle, Tag } from 'lucide-react';
+import { X, Receipt, CreditCard, Bell, Users, CheckCircle, Tag, Phone, Building2 } from 'lucide-react';
 import { formatPrice, roundToNearestThousand } from '../data/mockData';
 import { t } from '../data/i18n';
 
@@ -11,6 +11,9 @@ const CustomerBillModal = ({
   appliedDiscount,
   activeMember,
   settings = {},
+  companyInvoice = {},
+  onSaveCompanyInvoice,
+  onLookupMember,
   onClearDiscount,
   onRequestCashier,
   onOpenVietQR,
@@ -21,9 +24,28 @@ const CustomerBillModal = ({
   largeText = false,
 }) => {
   const [cashierRequested, setCashierRequested] = useState(false);
+  const [phoneLookup, setPhoneLookup] = useState(activeMember?.phone || '');
+  const [lookupError, setLookupError] = useState('');
+  const [showCompanyForm, setShowCompanyForm] = useState(Boolean(companyInvoice?.taxCode || companyInvoice?.companyName));
+  const [invoiceForm, setInvoiceForm] = useState({
+    taxCode: companyInvoice?.taxCode || '',
+    companyName: companyInvoice?.companyName || '',
+    companyAddress: companyInvoice?.companyAddress || '',
+  });
+  const [invoiceSaved, setInvoiceSaved] = useState(false);
+
+  useEffect(() => {
+    setInvoiceForm({
+      taxCode: companyInvoice?.taxCode || '',
+      companyName: companyInvoice?.companyName || '',
+      companyAddress: companyInvoice?.companyAddress || '',
+    });
+  }, [companyInvoice?.taxCode, companyInvoice?.companyName, companyInvoice?.companyAddress]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    setLookupError('');
+    setInvoiceSaved(false);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleKeyDown = event => {
@@ -34,7 +56,7 @@ const CustomerBillModal = ({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -45,10 +67,8 @@ const CustomerBillModal = ({
   }, 0);
   const cartSubtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  // Tạm tính hóa đơn dựa trên món đã gọi xuống bếp (hoặc giỏ nếu chưa gửi)
   const baseSubtotal = sentSubtotal > 0 ? sentSubtotal : cartSubtotal;
 
-  // Tính giảm giá (từ voucher / mã giảm hoặc thẻ thành viên)
   let discountAmount = 0;
   let discountLabel = '';
   if (appliedDiscount) {
@@ -66,7 +86,8 @@ const CustomerBillModal = ({
 
   const afterDiscount = Math.max(0, baseSubtotal - discountAmount);
   const serviceFee = Math.round(afterDiscount * (Number(settings.serviceFeePercent) || 0) / 100);
-  const vat = Math.round((afterDiscount + serviceFee) * Number(settings.vatRate ?? 8) / 100);
+  const vatRate = Number(settings.vatRate ?? 8);
+  const vat = settings.priceIncludesVat ? 0 : Math.round((afterDiscount + serviceFee) * vatRate / 100);
   const totalBeforeRounding = afterDiscount + serviceFee + vat;
   const finalTotal = roundToNearestThousand(totalBeforeRounding, settings.roundingUnit);
   const roundingAdjustment = finalTotal - totalBeforeRounding;
@@ -74,6 +95,23 @@ const CustomerBillModal = ({
   const cardBg = darkMode ? 'bg-gray-900 text-gray-100 border-gray-700' : 'bg-white text-gray-900 border-gray-100';
   const subBg = darkMode ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-100';
   const textMuted = darkMode ? 'text-gray-400' : 'text-gray-500';
+
+  const handleQuickLookup = (e) => {
+    e.preventDefault();
+    const found = onLookupMember?.(phoneLookup);
+    if (!found) {
+      setLookupError('Chưa tìm thấy SĐT thành viên. Bạn có thể bấm "Thành viên" để đăng ký nhanh.');
+    } else {
+      setLookupError('');
+    }
+  };
+
+  const handleSaveCompany = (e) => {
+    e.preventDefault();
+    onSaveCompanyInvoice?.(invoiceForm);
+    setInvoiceSaved(true);
+    setTimeout(() => setInvoiceSaved(false), 2500);
+  };
 
   return (
     <div
@@ -136,6 +174,35 @@ const CustomerBillModal = ({
             )}
           </div>
 
+          {/* Tra cứu thành viên nhanh bằng SĐT */}
+          <form onSubmit={handleQuickLookup} className={`rounded-2xl p-3 border space-y-2 ${subBg}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-purple-600" />
+                <span>Tra cứu SĐT thành viên (giảm 5%–20% & tích điểm)</span>
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="tel"
+                inputMode="tel"
+                value={phoneLookup}
+                onChange={e => setPhoneLookup(e.target.value)}
+                placeholder="VD: 0901234567..."
+                className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold outline-none ${darkMode ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
+              />
+              <button type="submit" className="rounded-xl bg-purple-600 px-3 py-2 text-xs font-black text-white">
+                Áp dụng
+              </button>
+            </div>
+            {lookupError && <p className="text-[11px] text-amber-600 font-semibold">{lookupError}</p>}
+            {activeMember && (
+              <p className="text-[11px] font-bold text-emerald-600">
+                ✓ {activeMember.name} · Hạng {activeMember.tier?.toUpperCase()} (-{activeMember.discount}%) · {activeMember.points} điểm
+              </p>
+            )}
+          </form>
+
           {/* Áp ưu đãi thành viên / Voucher */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -149,7 +216,7 @@ const CustomerBillModal = ({
               }`}
             >
               <Tag className="w-3.5 h-3.5" />
-              <span>{discountLabel ? `Đang áp: ${discountLabel}` : 'Chọn Voucher / Thẻ thành viên'}</span>
+              <span>{discountLabel ? `Đang áp: ${discountLabel}` : 'Chọn Voucher / Ví Thành viên'}</span>
             </button>
             {appliedDiscount && (
               <button
@@ -181,8 +248,10 @@ const CustomerBillModal = ({
               </div>
             )}
             <div className="flex justify-between">
-              <span className={textMuted}>{t(lang, 'vat')} ({settings.vatRate ?? 8}%)</span>
-              <span className="font-bold">{formatPrice(vat)}</span>
+              <span className={textMuted}>
+                {t(lang, 'vat')} ({vatRate}%) {settings.priceIncludesVat ? '· Đã gồm trong giá' : ''}
+              </span>
+              <span className="font-bold">{settings.priceIncludesVat ? 'Đã gồm' : formatPrice(vat)}</span>
             </div>
             {roundingAdjustment !== 0 && (
               <div className="flex justify-between">
@@ -196,10 +265,56 @@ const CustomerBillModal = ({
             </div>
           </div>
 
+          {/* Thông tin xuất hóa đơn công ty */}
+          <div className={`rounded-2xl border p-3 ${subBg}`}>
+            <button
+              type="button"
+              onClick={() => setShowCompanyForm(prev => !prev)}
+              className="w-full flex items-center justify-between text-xs font-black"
+            >
+              <span className="flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>{t(lang, 'companyInvoiceTitle')}</span>
+              </span>
+              <span className="text-blue-600">{showCompanyForm ? 'Thu gọn' : 'Nhập MST'}</span>
+            </button>
+            {showCompanyForm && (
+              <form onSubmit={handleSaveCompany} className="mt-3 space-y-2">
+                <input
+                  type="text"
+                  value={invoiceForm.taxCode}
+                  onChange={e => setInvoiceForm(f => ({ ...f, taxCode: e.target.value }))}
+                  placeholder="Mã số thuế (VD: 0312345678)"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs font-bold outline-none ${darkMode ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
+                />
+                <input
+                  type="text"
+                  value={invoiceForm.companyName}
+                  onChange={e => setInvoiceForm(f => ({ ...f, companyName: e.target.value }))}
+                  placeholder="Tên công ty / đơn vị"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs outline-none ${darkMode ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
+                />
+                <input
+                  type="text"
+                  value={invoiceForm.companyAddress}
+                  onChange={e => setInvoiceForm(f => ({ ...f, companyAddress: e.target.value }))}
+                  placeholder="Địa chỉ xuất hóa đơn"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs outline-none ${darkMode ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <button type="submit" className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-black text-white">
+                    Lưu thông tin hóa đơn
+                  </button>
+                  {invoiceSaved && <span className="text-[11px] font-bold text-emerald-600">✓ Đã lưu vào phiên bàn</span>}
+                </div>
+              </form>
+            )}
+          </div>
+
           {cashierRequested && (
-            <div className="bg-blue-500/15 border border-blue-400/40 text-blue-500 rounded-2xl p-3 text-xs font-bold flex items-center gap-2">
+            <div className="bg-blue-500/15 border border-blue-400/40 text-blue-600 rounded-2xl p-3 text-xs font-bold flex items-center gap-2">
               <CheckCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{t(lang, 'cashierNotified')}</span>
+              <span>{t(lang, 'cashierNotified')} Bàn đã chuyển trạng thái chờ thanh toán.</span>
             </div>
           )}
 

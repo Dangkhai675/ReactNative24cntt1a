@@ -4,15 +4,19 @@ import {
   Trash2, ChevronRight, CreditCard, Banknote, Smartphone, CheckCircle,
   Clock, AlertCircle, ChefHat, Utensils, Receipt, ArrowLeftRight, Merge,
   Settings, BarChart3, Printer, Globe, Briefcase, Shield, Lock,
-  MoreHorizontal, List, LayoutDashboard
+  MoreHorizontal, List, LayoutDashboard, Search, Volume2, VolumeX,
+  RotateCcw, Flame, Wallet, ShoppingBag, Scissors, Link2, DoorOpen
 } from 'lucide-react';
 import { useRestaurant } from '../context/RestaurantContext';
 import { formatPrice, getElapsedTime, formatTime, roundToNearestThousand } from '../data/mockData';
 import VietQRPaymentModal from '../components/VietQRPaymentModal';
 import TableTransferModal from '../components/TableTransferModal';
+import BillSplitter from '../components/BillSplitter';
 import ManagerPinModal from '../components/admin/ManagerPinModal';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
-import { formatVietnamDateTime, formatVietnamLongDate } from '../utils/restaurantSelectors';
+import { formatVietnamDateTime, formatVietnamLongDate, formatVietnamTime, getVietnamDateKey } from '../utils/restaurantSelectors';
+import { getBookingAlerts, getBookingStatusMeta } from '../utils/bookingEngine';
+import { getCashSuggestions, PAYMENT_METHOD_LABELS, ORDER_CHANNELS } from '../utils/kitchenUtils';
 import UiBadge from '../components/ui/Badge';
 import { useModalPresence } from '../components/ui/Modal';
 
@@ -67,8 +71,9 @@ const StatCard = ({ icon, label, value, sub, color, trend, trendUnit = '%', show
 );
 
 // ============= TABLE CARD =============
-const TableCard = ({ table, onClick }) => {
+const TableCard = ({ table, bookingInfo, onClick, onQuickAction }) => {
   const [elapsed, setElapsed] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const update = () => {
@@ -84,7 +89,7 @@ const TableCard = ({ table, onClick }) => {
     open: { stripe: 'available', badge: 'ui-badge--info', dot: 'bg-blue-600', label: 'Đã mở' },
     occupied: { stripe: 'occupied', badge: 'ui-badge--danger', dot: 'bg-red-700', label: 'Có khách' },
     reserved: { stripe: 'reserved', badge: 'ui-badge--warning', dot: 'bg-amber-700', label: 'Đã đặt' },
-    attention: { stripe: 'attention', badge: 'ui-badge--info', dot: 'bg-blue-700', label: table.attentionType === 'payment' ? 'Thanh toán' : 'Phục vụ' },
+    attention: { stripe: 'attention', badge: 'ui-badge--info', dot: 'bg-blue-700', label: table.attentionType === 'payment' ? 'Chờ thanh toán' : 'Cần chú ý' },
     cleaning: { stripe: 'reserved', badge: 'ui-badge--warning', dot: 'bg-amber-700', label: 'Đang dọn' },
     locked: { stripe: 'reserved', badge: 'ui-badge--danger', dot: 'bg-gray-600', label: 'Tạm khóa' },
   };
@@ -92,6 +97,13 @@ const TableCard = ({ table, onClick }) => {
   const cfg = statusConfig[table.status] || statusConfig.available;
   const isAttention = table.status === 'attention';
   const isLongVisit = table.seatTime && (Date.now() - new Date(table.seatTime).getTime()) > 90 * 60 * 1000;
+  const hasDelayedDish = (table.currentOrder || []).some(it => (
+    ['pending', 'accepted', 'cooking'].includes(it.status)
+    && it.orderedAt
+    && (Date.now() - new Date(it.orderedAt).getTime()) > 15 * 60 * 1000
+  ));
+  const isBookingLate = Boolean(bookingInfo?.isLate);
+  const isBookingSoon = Boolean(bookingInfo?.isSoon && !isBookingLate);
 
   return (
     <div
@@ -104,32 +116,92 @@ const TableCard = ({ table, onClick }) => {
       }}
       role="button"
       tabIndex={0}
-      className={`pos-table-card pos-table-card--${cfg.stripe} ${isAttention ? 'pos-table-card--attention' : ''}`}
+      className={`relative pos-table-card pos-table-card--${cfg.stripe} ${isAttention ? 'pos-table-card--attention' : ''} ${
+        isBookingLate ? '!border-red-500 !bg-red-50/70 ring-2 ring-red-400/50' : isBookingSoon && table.status === 'available' ? '!border-amber-400 !bg-amber-50/30' : ''
+      }`}
     >
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0 flex-1">
-          <span className="font-bold text-[var(--text)] text-sm block truncate leading-tight">{table.name}</span>
-          <div className="flex items-center gap-1 mt-1">
+          <span className="font-bold text-[var(--text)] text-sm block truncate leading-tight">
+            {table.name}
+            {table.mergedLabel && <span className="ml-1 text-[10px] font-bold text-purple-700">🔗</span>}
+          </span>
+          <div className="flex items-center gap-1 mt-1 flex-wrap">
             <div className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${cfg.dot} flex-shrink-0`} />
             <span className={`ui-badge ${cfg.badge} !px-2 !py-0.5 truncate`}>{cfg.label}</span>
+            {isBookingLate && (
+              <span className="ui-badge ui-badge--danger !px-2 !py-0.5">Trễ {bookingInfo.lateMinutes}p</span>
+            )}
+            {hasDelayedDish && (
+              <span className="ui-badge ui-badge--danger !px-1.5 !py-0.5" title="Có món chờ bếp quá 15 phút">⏳ Món trễ</span>
+            )}
           </div>
         </div>
-        <div className="text-right flex-shrink-0">
-          <div className="text-sm text-[var(--text-muted)] font-semibold">{table.capacity} chỗ</div>
-          {isLongVisit && <Clock className="w-4 h-4 text-amber-700 ml-auto mt-1" aria-label="Khách đã ngồi hơn 90 phút" />}
-          {table.seatTime && <div className="text-sm text-[var(--text-muted)] mt-1">{elapsed}</div>}
+        <div className="text-right flex-shrink-0 flex flex-col items-end">
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-[var(--text-muted)] font-semibold">{table.capacity} chỗ</span>
+            {onQuickAction && (
+              <button
+                type="button"
+                aria-label={`Thao tác nhanh ${table.name}`}
+                onClick={e => {
+                  e.stopPropagation();
+                  setMenuOpen(v => !v);
+                }}
+                className="w-6 h-6 rounded-lg hover:bg-gray-200 flex items-center justify-center text-gray-500"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          {isLongVisit && <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 rounded mt-0.5" title="Khách ngồi hơn 90 phút">⏱ &gt;90p</span>}
+          {table.seatTime && <div className="text-xs text-[var(--text-muted)] mt-0.5">{elapsed}</div>}
         </div>
       </div>
+
+      {menuOpen && onQuickAction && (
+        <div
+          className="absolute right-2 top-9 z-30 w-40 rounded-xl border border-gray-200 bg-white shadow-xl p-1 text-xs font-bold text-gray-800 space-y-0.5"
+          onClick={e => e.stopPropagation()}
+        >
+          {[
+            { id: 'open', label: table.status === 'available' ? 'Mở bàn' : 'Chi tiết bàn' },
+            { id: 'transfer', label: 'Chuyển bàn' },
+            { id: 'merge', label: 'Gộp bàn' },
+            { id: 'split', label: 'Tách / Chuyển món' },
+            { id: 'join', label: 'Ghép bàn đoàn' },
+            { id: 'lock', label: table.status === 'locked' ? 'Mở khóa' : 'Tạm khóa' },
+          ].map(act => (
+            <button
+              key={act.id}
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onQuickAction(table, act.id);
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-orange-50 hover:text-orange-800"
+            >
+              {act.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {table.status === 'occupied' || table.status === 'attention' ? (
         <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-1">
           <div className="text-sm text-[var(--text-muted)] truncate">{table.currentOrder.length} món</div>
           <div className="font-bold text-[var(--text)] text-sm truncate ml-auto">{formatPrice(table.totalAmount)}</div>
         </div>
-      ) : table.status === 'reserved' ? (
-        <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-sm text-[var(--text-muted)] truncate gap-1">
-          <span className="truncate">{table.reservedBy || 'Đã đặt'}</span>
-          <span className="font-semibold text-[var(--text)] flex-shrink-0">{table.reservedTime}</span>
+      ) : table.status === 'reserved' || bookingInfo ? (
+        <div className={`mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-xs truncate gap-1 ${
+          isBookingLate ? 'text-red-800 font-bold' : 'text-[var(--text-muted)]'
+        }`}>
+          <span className="truncate font-semibold">
+            Đặt {bookingInfo?.booking?.time || table.reservedTime} - {bookingInfo?.booking?.name || table.reservedBy || 'Khách đặt'}
+          </span>
+          {bookingInfo?.booking?.depositPaid && bookingInfo.booking.deposit > 0 && (
+            <span className="text-[10px] font-black text-emerald-700 flex-shrink-0">Cọc</span>
+          )}
         </div>
       ) : table.status === 'open' ? (
         <div className="mt-3 pt-2 border-t border-[var(--border)] text-sm text-blue-700 font-semibold">
@@ -143,31 +215,51 @@ const TableCard = ({ table, onClick }) => {
 };
 
 // ============= TABLE DETAIL PANEL =============
-const TableDetailPanel = ({ table, onClose, isManager }) => {
+const TableDetailPanel = ({ table, onClose, isManager, initialTransferMode = null }) => {
   const {
-    checkoutTable, addItemToTable, removeItemFromTable, clearAttention,
-    addToast, tables, menuItems, promotions, addAuditLog, tableSessions,
-    openTable, closeTable, markTableClean, toggleTableLock, settings, approveOrder, rejectOrder
+    checkoutTable, addItemToTable, removeItemFromTable, editTableOrderItem,
+    cancelSentTableItem, resendTableItemToKitchen, openCashDrawer, clearAttention,
+    addToast, tables, menuItems, promotions, addAuditLog, tableSessions, bookings,
+    openTable, closeTable, markTableClean, toggleTableLock, settings, approveOrder, rejectOrder,
+    serviceRequests, acknowledgeServiceRequest, completeServiceRequest,
+    paymentClaims, splitPayments, tableInvoiceInfos, dispatchBookingPreOrders,
   } = useRestaurant();
   const [activeTab, setActiveTab] = useState('order');
   const [showCheckout, setShowCheckout] = useState(false);
   const [discount, setDiscount] = useState(0);
+  const [discountMode, setDiscountMode] = useState('percent'); // 'percent' | 'fixed'
+  const [manualDiscountInput, setManualDiscountInput] = useState('');
+  const [surchargeInput, setSurchargeInput] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentMethod, setPaymentMethod] = useState('cash'); // cash | transfer | card | wallet | mixed
+  const [cashReceivedInput, setCashReceivedInput] = useState('');
+  const [mixedPay, setMixedPay] = useState({ cash: '', transfer: '', card: '', wallet: '' });
   const [couponCode, setCouponCode] = useState('');
   const [showQR, setShowQR] = useState(false);
   const [showVietQR, setShowVietQR] = useState(false);
+  const [showBillSplitter, setShowBillSplitter] = useState(false);
   const [showBill, setShowBill] = useState(false);
+  const [showProformaBill, setShowProformaBill] = useState(false);
   const [billData, setBillData] = useState(null);
   const [addingItem, setAddingItem] = useState(false);
-  const [showTransfer, setShowTransfer] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(Boolean(initialTransferMode));
+  const [transferMode, setTransferMode] = useState(initialTransferMode || 'transfer');
   const [pendingCancelIdx, setPendingCancelIdx] = useState(null);
+  const [pendingPinAction, setPendingPinAction] = useState(null); // { type: 'cancel' | 'qty' | 'discount', ... }
+  const [itemReason, setItemReason] = useState('');
+  const [editingItemIdx, setEditingItemIdx] = useState(null);
+  const [editingQty, setEditingQty] = useState(1);
+  const [editingNote, setEditingNote] = useState('');
   const [showPinModal, setShowPinModal] = useState(false);
   const [guestCount, setGuestCount] = useState(Math.min(2, table.capacity));
   const [openedCode, setOpenedCode] = useState('');
   const currentSession = tableSessions.find(session => (
     session.tableId === table.id && session.status === 'open' && session.id === table.tableSessionId
   ));
+  const linkedBooking = (currentSession?.bookingId || table.bookingId)
+    ? bookings.find(b => b.id === (currentSession?.bookingId || table.bookingId) || b.code === (currentSession?.bookingId || table.bookingId))
+    : null;
+  const depositCredit = Number(currentSession?.depositCredit ?? (linkedBooking?.depositPaid ? linkedBooking.deposit : 0)) || 0;
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -178,13 +270,28 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
   }, []);
 
   const subtotal = table.totalAmount;
-  const discountAmount = Math.round(subtotal * (discount / 100));
-  const discountedSubtotal = subtotal - discountAmount;
+  const manualDiscountVal = Math.max(0, Number(manualDiscountInput) || 0);
+  const discountAmount = discountMode === 'fixed'
+    ? Math.min(subtotal, Math.round(manualDiscountVal))
+    : Math.round(subtotal * (discount / 100));
+  const surcharge = Math.max(0, Math.round(Number(surchargeInput) || 0));
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
   const serviceFee = Math.round(discountedSubtotal * (Number(settings.serviceFeePercent) || 0) / 100);
-  const vat = Math.round((discountedSubtotal + serviceFee) * (Number(settings.vatRate) || 0) / 100);
-  const totalBeforeRounding = discountedSubtotal + serviceFee + vat;
+  const vat = Math.round((discountedSubtotal + serviceFee + surcharge) * (Number(settings.vatRate) || 0) / 100);
+  const totalBeforeRounding = discountedSubtotal + serviceFee + surcharge + vat;
   const total = roundToNearestThousand(totalBeforeRounding, settings.roundingUnit);
   const roundingAdjustment = total - totalBeforeRounding;
+  const depositDeducted = Math.min(total, depositCredit);
+  const amountDue = Math.max(0, total - depositDeducted);
+  const cashReceivedNum = Math.max(0, Math.round(Number(cashReceivedInput) || 0));
+  const changeGiven = paymentMethod === 'cash' && cashReceivedNum >= amountDue ? cashReceivedNum - amountDue : 0;
+  const mixedBreakdown = {
+    cash: Math.max(0, Math.round(Number(mixedPay.cash) || 0)),
+    transfer: Math.max(0, Math.round(Number(mixedPay.transfer) || 0)),
+    card: Math.max(0, Math.round(Number(mixedPay.card) || 0)),
+    wallet: Math.max(0, Math.round(Number(mixedPay.wallet) || 0)),
+  };
+  const mixedSum = mixedBreakdown.cash + mixedBreakdown.transfer + mixedBreakdown.card + mixedBreakdown.wallet;
 
   const handleApplyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
@@ -205,19 +312,91 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
   };
 
   const handleRequestRemoveItem = (idx) => {
+    setEditingItemIdx(idx);
+    setEditingQty(table.currentOrder[idx]?.quantity || 1);
+    setEditingNote(table.currentOrder[idx]?.note || '');
+    setPendingCancelIdx(idx);
+    setItemReason('');
+  };
+
+  const confirmCancelItem = () => {
+    if (!itemReason.trim()) {
+      addToast('❌ Vui lòng nhập lý do hủy món (bắt buộc)!', 'error');
+      return;
+    }
     if (isManager) {
-      const target = table.currentOrder[idx];
-      removeItemFromTable(table.id, idx);
-      addAuditLog?.('Hủy món trên bàn', `Xóa "${target?.name}" tại ${table.name}`);
-      addToast(`🗑️ Đã hủy món "${target?.name}"`, 'info');
+      cancelSentTableItem(table.id, pendingCancelIdx, itemReason.trim());
+      setPendingCancelIdx(null);
+      setEditingItemIdx(null);
+      setItemReason('');
     } else {
-      setPendingCancelIdx(idx);
+      setPendingPinAction({ type: 'cancel', idx: pendingCancelIdx, reason: itemReason.trim() });
       setShowPinModal(true);
     }
   };
 
-  const handleCheckout = () => {
-    const result = checkoutTable(table.id, discount, paymentMethod, appliedPromoCode);
+  const confirmEditItem = () => {
+    if (!itemReason.trim()) {
+      addToast('❌ Vui lòng nhập lý do sửa số lượng / ghi chú món!', 'error');
+      return;
+    }
+    if (isManager) {
+      editTableOrderItem(table.id, editingItemIdx, { quantity: Number(editingQty), note: editingNote }, itemReason.trim());
+      addToast('✅ Đã sửa món & gửi phiếu báo bếp!', 'success');
+      setEditingItemIdx(null);
+      setPendingCancelIdx(null);
+      setItemReason('');
+    } else {
+      setPendingPinAction({ type: 'edit', idx: editingItemIdx, qty: Number(editingQty), note: editingNote, reason: itemReason.trim() });
+      setShowPinModal(true);
+    }
+  };
+
+  const sessionKey = currentSession?.id || `table-${table.id}`;
+  const tableSplitPlan = splitPayments?.[sessionKey];
+  const splitParts = tableSplitPlan?.parts || [];
+  const hasActiveSplitPaid = splitParts.some(p => p.status === 'paid');
+  const splitPaidTotal = splitParts.filter(p => p.status === 'paid').reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const splitIncomplete = hasActiveSplitPaid && splitPaidTotal < total;
+  const openTableRequests = (serviceRequests || []).filter(r => Number(r.tableId) === Number(table.id) && r.status !== 'completed');
+  const pendingClaims = (paymentClaims || []).filter(c => Number(c.tableId) === Number(table.id) && c.status === 'pending_verification');
+  const companyInvoiceInfo = tableInvoiceInfos?.[currentSession?.id || String(table.id)];
+
+  const handleCheckout = (overrideDiscount = discount, overrideMethod = paymentMethod) => {
+    if (splitIncomplete && overrideMethod !== 'split_completed') {
+      addToast(`Bàn đang chia bill (${formatPrice(splitPaidTotal)}/${formatPrice(total)}). Vui lòng thu đủ các phần trong Chia hóa đơn!`, 'warning');
+      setShowBillSplitter(true);
+      return;
+    }
+    const finalMethod = overrideMethod === 'split_completed' ? 'mixed' : overrideMethod;
+    if (finalMethod === 'mixed' && overrideMethod !== 'split_completed' && mixedSum !== amountDue) {
+      addToast(`⚠️ Tổng thanh toán hỗn hợp (${formatPrice(mixedSum)}) phải bằng Số còn phải thu (${formatPrice(amountDue)})!`, 'error');
+      return;
+    }
+    const result = checkoutTable(
+      table.id,
+      overrideDiscount,
+      finalMethod,
+      appliedPromoCode,
+      {
+        discountMode,
+        discountPercent: overrideDiscount,
+        discountAmount: discountMode === 'fixed' ? manualDiscountVal : undefined,
+        surcharge,
+        cashReceived: finalMethod === 'cash' ? (cashReceivedNum || amountDue) : (finalMethod === 'mixed' ? mixedBreakdown.cash : 0),
+        paymentBreakdown: finalMethod === 'mixed'
+          ? (overrideMethod === 'split_completed'
+            ? splitParts.reduce((acc, p) => {
+                if (p.status === 'paid') {
+                  const key = p.method === 'vietqr' ? 'transfer' : (p.method || 'cash');
+                  acc[key] = (acc[key] || 0) + Number(p.amount || 0);
+                }
+                return acc;
+              }, {})
+            : mixedBreakdown)
+          : undefined,
+      }
+    );
     setBillData({ ...result, table, timestamp: new Date() });
     setShowBill(true);
     setShowCheckout(false);
@@ -253,7 +432,8 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
             </div>
             <div className="border-t border-dashed border-gray-300 pt-2 space-y-1">
               <div className="flex justify-between text-xs text-gray-500"><span>Tạm tính</span><span>{formatPrice(billData.subtotal)}</span></div>
-              {billData.discountAmount > 0 && <div className="flex justify-between text-xs text-red-500"><span>Giảm giá ({discount}%)</span><span>-{formatPrice(billData.discountAmount)}</span></div>}
+              {billData.discountAmount > 0 && <div className="flex justify-between text-xs text-red-500"><span>Giảm giá</span><span>-{formatPrice(billData.discountAmount)}</span></div>}
+              {billData.surcharge > 0 && <div className="flex justify-between text-xs text-gray-600"><span>Phụ thu</span><span>{formatPrice(billData.surcharge)}</span></div>}
               {billData.serviceFee > 0 && <div className="flex justify-between text-xs text-gray-500"><span>Phí phục vụ</span><span>{formatPrice(billData.serviceFee)}</span></div>}
               <div className="flex justify-between text-xs text-gray-500"><span>VAT ({settings.vatRate}%)</span><span>{formatPrice(billData.vat)}</span></div>
               {billData.roundingAdjustment !== 0 && (
@@ -263,12 +443,30 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                 </div>
               )}
               <div className="flex justify-between font-bold text-base border-t border-gray-300 pt-2 mt-2">
-                <span>TỔNG CỘNG</span><span className="text-primary-600">{formatPrice(billData.total)}</span>
+                <span>TỔNG HÓA ĐƠN</span><span className="text-primary-600">{formatPrice(billData.total)}</span>
               </div>
+              {billData.depositDeducted > 0 && (
+                <>
+                  <div className="flex justify-between text-xs text-emerald-700 font-bold">
+                    <span>Trừ tiền cọc đặt bàn</span>
+                    <span>-{formatPrice(billData.depositDeducted)}</span>
+                  </div>
+                  <div className="flex justify-between font-black text-base text-emerald-700 border-t border-dashed border-gray-300 pt-1">
+                    <span>THỰC THU</span>
+                    <span>{formatPrice(billData.amountDue)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between text-xs text-gray-500 mt-1">
                 <span>Phương thức</span>
-                <span>{paymentMethod === 'cash' ? '💵 Tiền mặt' : paymentMethod === 'transfer' ? '📱 VietQR (VCB)' : '💳 Thẻ'}</span>
+                <span>{PAYMENT_METHOD_LABELS[billData.paymentMethod] || billData.paymentMethod}</span>
               </div>
+              {billData.cashReceived > 0 && (
+                <>
+                  <div className="flex justify-between text-xs text-gray-600"><span>Tiền khách đưa</span><span>{formatPrice(billData.cashReceived)}</span></div>
+                  <div className="flex justify-between text-xs font-bold text-emerald-700"><span>Tiền thối lại</span><span>{formatPrice(billData.changeGiven || 0)}</span></div>
+                </>
+              )}
             </div>
           </div>
 
@@ -395,7 +593,47 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
         <div className="overflow-y-auto flex-1 min-h-0">
           {activeTab === 'order' ? (
             <div className="p-5 space-y-4">
-              {table.status === 'attention' && (
+              {openTableRequests.length > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-blue-900">🛎️ Yêu cầu từ khách ({openTableRequests.length})</span>
+                    <button type="button" onClick={() => clearAttention(table.id)} className="text-xs font-bold text-blue-700 underline">
+                      Xong tất cả
+                    </button>
+                  </div>
+                  {openTableRequests.map(req => (
+                    <div key={req.id} className="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-2 border border-blue-100 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-gray-900 truncate">{req.label || req.type}</p>
+                        <p className="text-[10px] text-gray-500">{formatVietnamTime(req.createdAt)} · {req.status === 'acknowledged' ? 'Đã nhận' : 'Mới'}</p>
+                      </div>
+                      <div className="flex gap-1 flex-shrink-0">
+                        {req.status !== 'acknowledged' && (
+                          <button type="button" onClick={() => acknowledgeServiceRequest(req.id)} className="rounded-lg bg-blue-100 px-2 py-1 font-bold text-blue-800">
+                            Đã nhận
+                          </button>
+                        )}
+                        <button type="button" onClick={() => completeServiceRequest(req.id)} className="rounded-lg bg-emerald-600 px-2 py-1 font-bold text-white">
+                          Đã xử lý
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {pendingClaims.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs space-y-1">
+                  <p className="font-black text-amber-900">💳 Khách báo đã chuyển khoản VietQR (Chờ đối soát):</p>
+                  {pendingClaims.map(c => (
+                    <p key={c.id} className="text-amber-800">
+                      • <b>{formatPrice(c.amount)}</b> · ND: <code className="bg-white px-1 rounded">{c.transferContent}</code> ({formatVietnamTime(c.createdAt)})
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {table.status === 'attention' && openTableRequests.length === 0 && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <AlertCircle className="w-5 h-5 text-blue-500" />
@@ -412,6 +650,24 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                 </div>
               )}
 
+              {linkedBooking?.preOrders?.length > 0 && !linkedBooking.preOrdersDispatched && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-black text-amber-900">🍽️ Có {linkedBooking.preOrders.length} món đặt trước ({linkedBooking.code})</p>
+                    <p className="text-amber-800">
+                      Hẹn lên lúc: {linkedBooking.preOrderServeAt ? formatVietnamTime(linkedBooking.preOrderServeAt) : 'Theo lịch'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dispatchBookingPreOrders(linkedBooking.id)}
+                    className="rounded-lg bg-orange-600 text-white px-3 py-1.5 font-bold flex-shrink-0"
+                  >
+                    Gửi bếp ngay
+                  </button>
+                </div>
+              )}
+
               {/* Order items */}
               {table.currentOrder.length === 0 ? (
                 <div className="text-center py-10 text-gray-400">
@@ -421,34 +677,81 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
               ) : (
                 <div className="space-y-2">
                   {table.currentOrder.map((item, i) => (
-                    <div key={i} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm text-dark-900 truncate">{item.name}</p>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[item.status]}`}>
-                            {statusLabel[item.status]}
-                          </span>
-                          <span className="text-xs text-gray-400">x{item.quantity}</span>
-                          {item.note && <span className="text-xs text-orange-500 italic truncate">· {item.note}</span>}
+                    <div key={i} className={`p-3 rounded-xl space-y-2 ${item.status === 'cancelled' ? 'bg-red-50/70 opacity-75' : 'bg-gray-50'}`}>
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <p className={`font-semibold text-sm truncate ${item.status === 'cancelled' ? 'line-through text-red-700' : 'text-dark-900'}`}>
+                            {item.urgent && <span className="mr-1 text-red-600">🚨</span>}
+                            {item.name}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[item.status] || 'bg-gray-100 text-gray-700'}`}>
+                              {statusLabel[item.status] || item.status}
+                            </span>
+                            <span className="text-xs text-gray-500 font-bold">x{item.quantity}</span>
+                            {item.note && <span className="text-xs text-orange-600 italic truncate">· {item.note}</span>}
+                          </div>
+                          {item.returnReason && <p className="mt-1 text-[11px] text-red-600">Lý do trả/hủy: {item.returnReason}</p>}
                         </div>
-                        {item.returnReason && <p className="mt-1 text-[11px] text-red-600">Lý do trả món: {item.returnReason}</p>}
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          {item.status === 'awaiting_approval' && (
+                            <>
+                              <button type="button" onClick={() => approveOrder(item.orderId)} className="min-h-9 rounded-lg bg-emerald-600 px-2 text-[10px] font-black text-white">Duyệt</button>
+                              <button type="button" onClick={() => rejectOrder(item.orderId, 'Thu ngân từ chối')} className="min-h-9 rounded-lg bg-red-600 px-2 text-[10px] font-black text-white">Từ chối</button>
+                            </>
+                          )}
+                          <span className="price-vnd text-sm mr-1">{formatPrice(item.price * item.quantity)}</span>
+                          {item.status !== 'cancelled' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => editTableOrderItem(table.id, i, { urgent: !item.urgent })}
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center ${item.urgent ? 'bg-red-600 text-white' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}`}
+                                title="Đánh dấu món gấp"
+                              >
+                                <Flame className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => resendTableItemToKitchen(table.id, i)}
+                                className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center"
+                                title="Gửi lại bếp"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRequestRemoveItem(i)}
+                                className="w-7 h-7 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 flex items-center justify-center transition-all"
+                                title={isManager ? 'Sửa / Hủy món' : 'Sửa / Hủy món (Cần PIN Quản lý)'}
+                              >
+                                {isManager ? <Trash2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {item.status === 'awaiting_approval' && (
-                          <>
-                            <button type="button" onClick={() => approveOrder(item.orderId)} className="min-h-10 rounded-lg bg-emerald-600 px-2 text-[10px] font-black text-white">Duyệt</button>
-                            <button type="button" onClick={() => rejectOrder(item.orderId, 'Thu ngân từ chối')} className="min-h-10 rounded-lg bg-red-600 px-2 text-[10px] font-black text-white">Từ chối</button>
-                          </>
-                        )}
-                        <span className="price-vnd text-sm">{formatPrice(item.price * item.quantity)}</span>
-                        <button
-                          onClick={() => handleRequestRemoveItem(i)}
-                          className="w-7 h-7 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center transition-all"
-                          title={isManager ? 'Hủy món' : 'Hủy món (Cần PIN Quản lý)'}
-                        >
-                          {isManager ? <Trash2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
+
+                      {editingItemIdx === i && (
+                        <div className="bg-white border border-orange-200 rounded-xl p-2.5 space-y-2 text-xs">
+                          <div className="grid grid-cols-3 gap-2">
+                            <input type="number" min="1" value={editingQty} onChange={e => setEditingQty(e.target.value)} className="px-2 py-1 border rounded-lg font-bold" />
+                            <input type="text" value={editingNote} onChange={e => setEditingNote(e.target.value)} placeholder="Ghi chú mới..." className="col-span-2 px-2 py-1 border rounded-lg" />
+                          </div>
+                          <input type="text" value={itemReason} onChange={e => setItemReason(e.target.value)} placeholder="Lý do sửa / hủy món (bắt buộc)..." className="w-full px-2 py-1 border border-red-200 rounded-lg" />
+                          <div className="flex gap-1.5">
+                            <button type="button" onClick={confirmEditItem} className="flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-bold">
+                              {isManager ? 'Lưu sửa & báo bếp' : 'Sửa (PIN QL)'}
+                            </button>
+                            <button type="button" onClick={confirmCancelItem} className="flex-1 py-1.5 rounded-lg bg-red-600 text-white font-bold">
+                              {isManager ? 'Hủy món & báo bếp' : 'Hủy (PIN QL)'}
+                            </button>
+                            <button type="button" onClick={() => { setEditingItemIdx(null); setPendingCancelIdx(null); }} className="px-2.5 py-1.5 rounded-lg bg-gray-100 font-bold">
+                              Đóng
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -499,20 +802,62 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
             </div>
           ) : (
             <div className="p-5 space-y-4">
-              {/* Coupon */}
-              <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Mã giảm giá</label>
+              {/* Coupon, Manual Discount & Surcharge */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Mã giảm giá / Giảm tay / Phụ thu</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={couponCode}
                     onChange={e => setCouponCode(e.target.value)}
                     placeholder="SALE10, VIP20, WELCOME5..."
-                    className="flex-1 px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm"
+                    className="flex-1 px-3 py-2 border-2 border-gray-200 rounded-xl text-xs font-bold"
                   />
-                  <button onClick={handleApplyCoupon} className="px-4 bg-dark-900 text-white rounded-xl font-semibold text-sm btn-press">
-                    Áp dụng
+                  <button onClick={handleApplyCoupon} className="px-3.5 bg-dark-900 text-white rounded-xl font-semibold text-xs btn-press">
+                    Áp mã
                   </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <select value={discountMode} onChange={e => setDiscountMode(e.target.value)} className="px-2 py-1.5 border border-gray-200 rounded-xl font-bold bg-white">
+                    <option value="percent">Giảm %</option>
+                    <option value="fixed">Giảm tiền (đ)</option>
+                  </select>
+                  {discountMode === 'percent' ? (
+                    <input
+                      type="number" min="0" max="100"
+                      value={discount}
+                      onChange={e => {
+                        if (!isManager && Number(e.target.value) > 10) {
+                          addToast('🔒 Thu ngân chỉ giảm tay tối đa 10%!', 'warning');
+                          return;
+                        }
+                        setDiscount(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
+                      }}
+                      placeholder="% giảm"
+                      className="px-2.5 py-1.5 border border-gray-200 rounded-xl font-bold"
+                    />
+                  ) : (
+                    <input
+                      type="number" min="0" step="1000"
+                      value={manualDiscountInput}
+                      onChange={e => {
+                        if (!isManager && Number(e.target.value) > 50000) {
+                          addToast('🔒 Giảm tay > 50k cần quyền Quản lý!', 'warning');
+                          return;
+                        }
+                        setManualDiscountInput(e.target.value);
+                      }}
+                      placeholder="Số tiền giảm"
+                      className="px-2.5 py-1.5 border border-gray-200 rounded-xl font-bold"
+                    />
+                  )}
+                  <input
+                    type="number" min="0" step="1000"
+                    value={surchargeInput}
+                    onChange={e => setSurchargeInput(e.target.value)}
+                    placeholder="Phụ thu (đ)"
+                    className="px-2.5 py-1.5 border border-gray-200 rounded-xl font-bold"
+                  />
                 </div>
               </div>
 
@@ -523,43 +868,128 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-sm text-red-500">
-                    <span>Giảm giá ({discount}%)</span><span>-{formatPrice(discountAmount)}</span>
+                    <span>Giảm giá {discountMode === 'percent' ? `(${discount}%)` : '(tiền)'}</span><span>-{formatPrice(discountAmount)}</span>
                   </div>
+                )}
+                {surcharge > 0 && (
+                  <div className="flex justify-between text-sm text-gray-600"><span>Phụ thu</span><span>{formatPrice(surcharge)}</span></div>
                 )}
                 {serviceFee > 0 && <div className="flex justify-between text-sm text-gray-600"><span>Phí phục vụ ({settings.serviceFeePercent}%)</span><span>{formatPrice(serviceFee)}</span></div>}
                 <div className="flex justify-between text-sm text-gray-600">
                   <span>VAT ({settings.vatRate}%)</span><span>{formatPrice(vat)}</span>
                 </div>
                 <div className="flex justify-between font-black text-lg border-t border-gray-200 pt-2 mt-2">
-                  <span className="text-dark-900">Tổng cộng</span>
+                  <span className="text-dark-900">Tổng hóa đơn</span>
                   <span className="text-primary-600">{formatPrice(total)}</span>
                 </div>
+                {depositDeducted > 0 && (
+                  <>
+                    <div className="flex justify-between text-sm font-bold text-emerald-700">
+                      <span>Trừ tiền cọc ({linkedBooking?.code || 'Đặt bàn'})</span>
+                      <span>-{formatPrice(depositDeducted)}</span>
+                    </div>
+                    <div className="flex justify-between font-black text-lg border-t border-dashed border-emerald-300 pt-2 text-emerald-700">
+                      <span>Còn phải thu</span>
+                      <span>{formatPrice(amountDue)}</span>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {/* Payment method */}
+              {/* Payment method: Tiền mặt / VietQR / Thẻ / Ví / Hỗn hợp */}
               <div>
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Phương thức thanh toán</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                   {[
-                    { id: 'cash', label: 'Tiền mặt', icon: <Banknote className="w-5 h-5" /> },
-                    { id: 'transfer', label: 'VietQR', icon: <Smartphone className="w-5 h-5" /> },
-                    { id: 'card', label: 'Thẻ', icon: <CreditCard className="w-5 h-5" /> },
+                    { id: 'cash', label: 'Tiền mặt', icon: <Banknote className="w-4 h-4" /> },
+                    { id: 'transfer', label: 'VietQR', icon: <Smartphone className="w-4 h-4" /> },
+                    { id: 'card', label: 'Thẻ', icon: <CreditCard className="w-4 h-4" /> },
+                    { id: 'wallet', label: 'Ví ĐT', icon: <Wallet className="w-4 h-4" /> },
+                    { id: 'mixed', label: 'Hỗn hợp', icon: <Merge className="w-4 h-4" /> },
                   ].map(method => (
                     <button
                       key={method.id}
                       onClick={() => setPaymentMethod(method.id)}
-                      className={`p-3 rounded-xl border-2 flex flex-col items-center gap-1 transition-all btn-press ${
+                      className={`p-2 rounded-xl border-2 flex flex-col items-center gap-0.5 transition-all btn-press ${
                         paymentMethod === method.id
                           ? 'border-primary-500 bg-primary-50 text-primary-600'
                           : 'border-gray-200 text-gray-500 hover:border-gray-300'
                       }`}
                     >
                       {method.icon}
-                      <span className="text-xs font-semibold">{method.label}</span>
+                      <span className="text-[11px] font-semibold">{method.label}</span>
                     </button>
                   ))}
                 </div>
               </div>
+
+              {paymentMethod === 'cash' && amountDue > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-amber-900">Tiền khách đưa:</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={cashReceivedInput}
+                      onChange={e => setCashReceivedInput(e.target.value)}
+                      placeholder={String(amountDue)}
+                      className="w-36 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg font-mono font-black text-right"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {getCashSuggestions(amountDue).map(val => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setCashReceivedInput(String(val))}
+                        className="px-2 py-1 rounded-lg bg-white border border-amber-300 font-bold text-amber-900"
+                      >
+                        {formatPrice(val)}
+                      </button>
+                    ))}
+                  </div>
+                  {cashReceivedNum > 0 && (
+                    <div className="flex justify-between font-black text-sm pt-1 border-t border-amber-200">
+                      <span>Tiền thối lại:</span>
+                      <span className={cashReceivedNum >= amountDue ? 'text-emerald-700' : 'text-red-600'}>
+                        {cashReceivedNum >= amountDue ? formatPrice(changeGiven) : `Thiếu ${formatPrice(amountDue - cashReceivedNum)}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {paymentMethod === 'mixed' && amountDue > 0 && (
+                <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3 space-y-2 text-xs">
+                  <p className="font-black text-purple-900">Nhập số tiền cho từng hình thức (Tổng phải bằng {formatPrice(amountDue)}):</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { k: 'cash', label: 'Tiền mặt' },
+                      { k: 'transfer', label: 'VietQR' },
+                      { k: 'card', label: 'Thẻ' },
+                      { k: 'wallet', label: 'Ví điện tử' },
+                    ].map(item => (
+                      <label key={item.k} className="font-bold text-gray-700">
+                        {item.label}
+                        <input
+                          type="number"
+                          min="0"
+                          step="1000"
+                          value={mixedPay[item.k]}
+                          onChange={e => setMixedPay(prev => ({ ...prev, [item.k]: e.target.value }))}
+                          placeholder="0"
+                          className="mt-0.5 w-full px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg font-mono font-bold"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className={`flex justify-between font-black pt-1 border-t border-purple-200 ${mixedSum === amountDue ? 'text-emerald-700' : 'text-red-600'}`}>
+                    <span>Tổng đã phân bổ:</span>
+                    <span>{formatPrice(mixedSum)} / {formatPrice(amountDue)}</span>
+                  </div>
+                </div>
+              )}
 
               {paymentMethod === 'transfer' && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center space-y-2">
@@ -578,20 +1008,63 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
                 </div>
               )}
 
-              <button
-                onClick={() => {
-                  if (paymentMethod === 'transfer') {
-                    setShowVietQR(true);
-                  } else {
-                    handleCheckout();
-                  }
-                }}
-                disabled={table.totalAmount === 0}
-                className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-300 text-white py-4 rounded-2xl font-bold transition-all btn-press shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 text-base"
-              >
-                <CheckCircle className="w-5 h-5" />
-                {paymentMethod === 'transfer' ? `Quét VietQR & Thanh toán ${formatPrice(total)}` : `Xác nhận thanh toán ${formatPrice(total)}`}
-              </button>
+              {companyInvoiceInfo && (companyInvoiceInfo.taxCode || companyInvoiceInfo.companyName) && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs space-y-0.5">
+                  <p className="font-black text-blue-900">🏢 Thông tin xuất hóa đơn công ty:</p>
+                  <p className="text-blue-800">MST: <b>{companyInvoiceInfo.taxCode}</b> · {companyInvoiceInfo.companyName}</p>
+                  {companyInvoiceInfo.companyAddress && <p className="text-blue-700">{companyInvoiceInfo.companyAddress}</p>}
+                </div>
+              )}
+
+              {splitIncomplete && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-900 font-bold">
+                  ⚠️ Đang chia hóa đơn: Đã thu {formatPrice(splitPaidTotal)} / {formatPrice(total)}. Cần thu đủ tất cả phần trước khi đóng hóa đơn.
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProformaBill(true)}
+                  disabled={table.totalAmount === 0}
+                  className="bg-gray-100 hover:bg-gray-200 border border-gray-300 disabled:opacity-40 text-gray-800 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> In tạm tính K80
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCashDrawer(`Mở két thanh toán ${table.name}`)}
+                  className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <DoorOpen className="w-4 h-4" /> Mở két tiền
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBillSplitter(true)}
+                  disabled={table.totalAmount === 0}
+                  className="bg-purple-50 hover:bg-purple-100 border border-purple-200 disabled:opacity-40 text-purple-800 py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Users className="w-4 h-4" /> Chia hóa đơn ({splitParts.filter(p => p.status === 'paid').length}/{splitParts.length || 0})
+                </button>
+                <button
+                  onClick={() => {
+                    if (paymentMethod === 'transfer' && amountDue > 0) {
+                      setShowVietQR(true);
+                    } else {
+                      handleCheckout();
+                    }
+                  }}
+                  disabled={table.totalAmount === 0 || splitIncomplete}
+                  className="bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-300 text-white py-3 rounded-2xl font-bold transition-all btn-press shadow-lg shadow-emerald-200 flex items-center justify-center gap-1.5 text-xs"
+                >
+                  <CheckCircle className="w-4 h-4" />
+                  {amountDue === 0 && depositDeducted > 0
+                    ? 'Hoàn tất (Đã trừ đủ cọc)'
+                    : paymentMethod === 'transfer'
+                    ? `VietQR ${formatPrice(amountDue)}`
+                    : `Thu đủ ${formatPrice(amountDue)}`}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -650,8 +1123,9 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
         <VietQRPaymentModal
           isOpen={showVietQR}
           tableNumber={table.id}
-          orderId={`ORD-B${table.id}-${Date.now().toString().slice(-4)}`}
-          amount={total}
+          orderId={`HD-${String(currentSession?.id || table.id).slice(-4).toUpperCase()}`}
+          amount={amountDue}
+          mode="pos"
           onClose={() => setShowVietQR(false)}
           onSuccess={() => {
             handleCheckout();
@@ -659,31 +1133,84 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
           }}
         />
 
-        {/* Chuyển / Gộp bàn Modal */}
+        {/* Bill Splitter (POS Mode) */}
+        {showBillSplitter && (
+          <BillSplitter
+            table={table}
+            mode="pos"
+            onClose={() => setShowBillSplitter(false)}
+            onApplyDiscount={(pct) => setDiscount(pct)}
+            onCompleteFullSplitCheckout={({ discountPercent }) => {
+              handleCheckout(discountPercent ?? discount, 'split_completed');
+            }}
+          />
+        )}
+
+        {/* Chuyển / Gộp / Tách / Ghép bàn Modal */}
         <TableTransferModal
           isOpen={showTransfer}
           currentTable={table}
+          initialMode={transferMode}
           onClose={() => {
             setShowTransfer(false);
             onClose();
           }}
         />
 
-        {/* PIN Quản lý khi Thu ngân hủy món */}
+        {/* Modal In Tạm Tính K80 */}
+        {showProformaBill && (
+          <div className="thermal-print-root fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowProformaBill(false)}>
+            <div className="bg-white rounded-2xl p-5 max-w-xs w-full shadow-2xl space-y-3" onClick={e => e.stopPropagation()}>
+              <div className="thermal-receipt font-mono text-xs space-y-1.5">
+                <div className="text-center border-b border-dashed border-gray-400 pb-2">
+                  <p className="font-black text-sm">*** PHIẾU TẠM TÍNH ***</p>
+                  <p>{table.name} · {formatVietnamDateTime(new Date())}</p>
+                </div>
+                {table.currentOrder.filter(it => it.status !== 'cancelled').map((it, idx) => (
+                  <div key={idx} className="flex justify-between">
+                    <span className="truncate">{it.name} x{it.quantity}</span>
+                    <span>{formatPrice(it.price * it.quantity)}</span>
+                  </div>
+                ))}
+                <div className="border-t border-dashed border-gray-400 pt-2 space-y-1">
+                  <div className="flex justify-between"><span>Tạm tính</span><span>{formatPrice(subtotal)}</span></div>
+                  {discountAmount > 0 && <div className="flex justify-between"><span>Giảm giá</span><span>-{formatPrice(discountAmount)}</span></div>}
+                  {surcharge > 0 && <div className="flex justify-between"><span>Phụ thu</span><span>{formatPrice(surcharge)}</span></div>}
+                  <div className="flex justify-between"><span>VAT ({settings.vatRate}%)</span><span>{formatPrice(vat)}</span></div>
+                  <div className="flex justify-between font-black text-sm border-t pt-1"><span>TẠM TÍNH</span><span>{formatPrice(total)}</span></div>
+                </div>
+              </div>
+              <div className="no-print flex gap-2">
+                <button type="button" onClick={() => window.print()} className="flex-1 bg-dark-900 text-white py-2 rounded-xl text-xs font-bold">In K80</button>
+                <button type="button" onClick={() => setShowProformaBill(false)} className="flex-1 bg-gray-200 py-2 rounded-xl text-xs font-bold">Đóng</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* PIN Quản lý khi Thu ngân hủy/sửa món */}
         <ManagerPinModal
           isOpen={showPinModal}
-          title="Xác thực PIN để Hủy món"
-          subtitle="Thu ngân hủy món đã gọi cần có mã PIN Quản lý (1234)."
+          title={pendingPinAction?.type === 'edit' ? 'Xác thực PIN để Sửa món' : 'Xác thực PIN để Hủy món'}
+          subtitle="Thu ngân sửa/hủy món đã gửi bếp cần PIN Quản lý (1234)."
           onClose={() => {
             setShowPinModal(false);
-            setPendingCancelIdx(null);
+            setPendingPinAction(null);
           }}
           onVerified={() => {
-            if (pendingCancelIdx !== null) {
-              const target = table.currentOrder[pendingCancelIdx];
-              removeItemFromTable(table.id, pendingCancelIdx);
-              addAuditLog?.('Hủy món (PIN Quản lý)', `Thu ngân hủy "${target?.name}" tại ${table.name}`);
-              addToast(`✅ Quản lý đã duyệt hủy món "${target?.name}"`, 'info');
+            if (pendingPinAction?.type === 'cancel') {
+              cancelSentTableItem(table.id, pendingPinAction.idx, pendingPinAction.reason);
+              setPendingCancelIdx(null);
+              setEditingItemIdx(null);
+              setItemReason('');
+            } else if (pendingPinAction?.type === 'edit') {
+              editTableOrderItem(table.id, pendingPinAction.idx, { quantity: pendingPinAction.qty, note: pendingPinAction.note }, pendingPinAction.reason);
+              addToast('✅ Quản lý đã duyệt sửa món & gửi phiếu báo bếp!', 'success');
+              setPendingCancelIdx(null);
+              setEditingItemIdx(null);
+              setItemReason('');
+            } else if (pendingCancelIdx !== null) {
+              cancelSentTableItem(table.id, pendingCancelIdx, itemReason.trim() || 'Quản lý duyệt hủy');
             }
           }}
         />
@@ -694,12 +1221,20 @@ const TableDetailPanel = ({ table, onClose, isManager }) => {
 
 // ============= POS DASHBOARD =============
 const POSDashboard = ({ user, onSwitchCustomer }) => {
-  const { tables, todayStats, bookings, restaurantInfo, currentStaff, clearAttention, addToast } = useRestaurant();
+  const {
+    tables, todayStats, bookings, bookingConfig, restaurantInfo, currentStaff, clearAttention, addToast,
+    serviceRequests, acknowledgeServiceRequest, completeServiceRequest,
+    toggleTableLock, openCashDrawer, menuItems, createChannelOrder, orders,
+  } = useRestaurant();
   const activeUser = user || currentStaff;
   const isManager = activeUser?.staffRole === 'manager';
 
   const [selectedTable, setSelectedTable] = useState(null);
+  const [selectedTransferMode, setSelectedTransferMode] = useState(null);
   const [filterStatus, setFilterStatus] = useState('all');
+  const [tableSearch, setTableSearch] = useState('');
+  const [showChannelModal, setShowChannelModal] = useState(false);
+  const [channelForm, setChannelForm] = useState({ channel: 'takeaway', customerName: '', phone: '', address: '', pickupTime: '', note: '', urgent: false, items: [] });
   const [showQRPrintModal, setShowQRPrintModal] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -718,6 +1253,49 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
   const [attentionSoundEnabled, setAttentionSoundEnabled] = useState(false);
   const attentionAudioContextRef = useRef(null);
   const previousAttentionIdsRef = useRef(new Set(tables.filter(table => table.status === 'attention').map(table => table.id)));
+  const previousBookingIdsRef = useRef(new Set(bookings.map(b => b.id)));
+  const previousOrderIdsRef = useRef(new Set((orders || []).map(o => o.id)));
+
+  useEffect(() => {
+    const newBookings = bookings.filter(b => !previousBookingIdsRef.current.has(b.id));
+    previousBookingIdsRef.current = new Set(bookings.map(b => b.id));
+    if (newBookings.length > 0) {
+      const latest = newBookings[0];
+      addToast(`📅 Có đặt bàn mới: ${latest.name} (${latest.time} · ${latest.date}) · Mã ${latest.code}`, 'info', 6000);
+      const context = attentionAudioContextRef.current;
+      if (attentionSoundEnabled && context?.state === 'running') {
+        const osc = context.createOscillator();
+        const gain = context.createGain();
+        osc.frequency.setValueAtTime(740, context.currentTime);
+        gain.gain.setValueAtTime(0.1, context.currentTime);
+        osc.connect(gain);
+        gain.connect(context.destination);
+        osc.start();
+        osc.stop(context.currentTime + 0.16);
+      }
+    }
+  }, [bookings, attentionSoundEnabled, addToast]);
+
+  useEffect(() => {
+    const currentOrders = orders || [];
+    const newOrders = currentOrders.filter(o => !previousOrderIdsRef.current.has(o.id));
+    previousOrderIdsRef.current = new Set(currentOrders.map(o => o.id));
+    if (newOrders.length > 0) {
+      const latest = newOrders[0];
+      addToast(`🍽️ Đơn gọi món mới từ ${latest.tableName || 'Khách'} (#${latest.id})`, 'info', 5000);
+      const context = attentionAudioContextRef.current;
+      if (attentionSoundEnabled && context?.state === 'running') {
+        const osc = context.createOscillator();
+        const gain = context.createGain();
+        osc.frequency.setValueAtTime(880, context.currentTime);
+        gain.gain.setValueAtTime(0.1, context.currentTime);
+        osc.connect(gain);
+        gain.connect(context.destination);
+        osc.start();
+        osc.stop(context.currentTime + 0.18);
+      }
+    }
+  }, [orders, attentionSoundEnabled, addToast]);
 
   useEffect(() => {
     if (!selectedTable) return;
@@ -785,14 +1363,35 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
     };
   }, [showMoreMenu]);
 
+  const todayKeyStr = getVietnamDateKey(now);
+  const bookingAlerts = getBookingAlerts({ bookings, bookingConfig, now });
   const upcomingBookings = bookings
-    .filter(b => b.status === 'confirmed')
-    .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')))
+    .filter(b => ['confirmed', 'pending_deposit', 'pending'].includes(b.status) && (!b.date || b.date >= todayKeyStr))
+    .sort((a, b) => `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`))
     .slice(0, 5);
-  const filteredTables = tables.filter(t =>
-    (filterStatus === 'all' || t.status === filterStatus) &&
-    (filterArea === 'all' || t.area === filterArea)
-  );
+  const filteredTables = tables.filter(t => {
+    const matchStatus = filterStatus === 'all' || t.status === filterStatus;
+    const matchArea = filterArea === 'all' || t.area === filterArea;
+    const q = tableSearch.trim().toLowerCase();
+    const matchQ = !q || t.name.toLowerCase().includes(q) || String(t.reservedBy || '').toLowerCase().includes(q);
+    return matchStatus && matchArea && matchQ;
+  });
+
+  const handleTableQuickAction = (table, action) => {
+    if (action === 'lock') {
+      toggleTableLock(table.id);
+      return;
+    }
+    if (action === 'open') {
+      setSelectedTransferMode(null);
+      setSelectedTable(table);
+      return;
+    }
+    setSelectedTransferMode(action);
+    setSelectedTable(table);
+  };
+
+  const pendingApprovalOrders = (orders || []).filter(o => o.status === 'awaiting_approval');
 
   const statusCounts = {
     available: tables.filter(t => t.status === 'available').length,
@@ -803,6 +1402,8 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
     cleaning: tables.filter(t => t.status === 'cleaning').length,
     locked: tables.filter(t => t.status === 'locked').length,
   };
+  const openServiceRequests = (serviceRequests || []).filter(req => req.status !== 'completed');
+  const attentionBadgeCount = Math.max(statusCounts.attention, openServiceRequests.length);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] pb-36 sm:pb-16">
@@ -814,19 +1415,33 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
               <span className="w-9 h-9 rounded-xl bg-[var(--brand-soft)] flex items-center justify-center text-xl flex-shrink-0">🍴</span>
               <h1 className="text-lg sm:text-2xl font-black text-[var(--text)] leading-tight truncate">{restaurantInfo?.name || 'Vị Ngon Restaurant'}</h1>
             </div>
-            {statusCounts.attention > 0 && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setFilterStatus('attention')}
-                className="relative min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--text)] hover:bg-[var(--brand-soft)]"
-                aria-label={`${statusCounts.attention} bàn cần chú ý`}
+                onClick={toggleAttentionSound}
+                aria-pressed={attentionSoundEnabled}
+                className={`min-h-11 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${
+                  attentionSoundEnabled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-[var(--border)] text-gray-600'
+                }`}
+                title="Bật âm báo & rung khi có yêu cầu mới (vượt chính sách autoplay)"
               >
-                <Bell className="w-5 h-5" />
-                <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-700 text-white text-xs font-bold flex items-center justify-center">
-                  {statusCounts.attention}
-                </span>
+                {attentionSoundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                <span className="hidden sm:inline">{attentionSoundEnabled ? 'Âm báo BẬT' : 'Bật âm báo'}</span>
               </button>
-            )}
+              {attentionBadgeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilterStatus('attention')}
+                  className="relative min-w-11 min-h-11 flex items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--text)] hover:bg-[var(--brand-soft)]"
+                  aria-label={`${attentionBadgeCount} yêu cầu cần chú ý`}
+                >
+                  <Bell className="w-5 h-5" />
+                  <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-700 text-white text-xs font-bold flex items-center justify-center">
+                    {attentionBadgeCount}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
             <span>{formatVietnamLongDate(now)}</span>
@@ -838,10 +1453,12 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
 
           <nav className="pos-desktop-nav mt-3 items-center gap-2 overflow-x-auto pb-1" aria-label="Chức năng POS">
             {[
+              { label: 'Đơn kênh', icon: <ShoppingBag className="w-4 h-4" />, onClick: () => setShowChannelModal(true), active: showChannelModal },
               { label: 'Thực đơn', icon: <Utensils className="w-4 h-4" />, onClick: () => setShowMenuModal(true), active: showMenuModal },
               { label: 'Đặt bàn', icon: <Calendar className="w-4 h-4" />, onClick: () => setShowBookingModal(true), active: showBookingModal },
               { label: 'Hóa đơn', icon: <Receipt className="w-4 h-4" />, onClick: () => setShowInvoiceModal(true), active: showInvoiceModal },
               { label: 'Kết ca', icon: <Briefcase className="w-4 h-4" />, onClick: () => setShowShiftModal(true), active: showShiftModal },
+              { label: 'Mở két', icon: <DoorOpen className="w-4 h-4" />, onClick: () => openCashDrawer('Mở két từ thanh POS'), active: false },
               { label: 'Báo cáo', icon: <BarChart3 className="w-4 h-4" />, onClick: () => setShowAnalyticsModal(true), active: showAnalyticsModal },
               { label: 'Quản trị & Kho', icon: <LayoutGrid className="w-4 h-4" />, onClick: () => { setHubInitialTab('promotions'); setShowHubModal(true); }, active: showHubModal },
             ].map(item => (
@@ -879,13 +1496,60 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
           </nav>
         </div>
 
+        {/* Alert Banner: Cảnh báo đặt bàn (trễ, sắp đến, chờ cọc) */}
+        {(bookingAlerts.latePastGrace.length > 0 || bookingAlerts.upcomingSoon.length > 0 || bookingAlerts.expiringDepositHolds.length > 0) && (
+          <div className="mb-4 bg-red-50 rounded-xl p-3 text-[var(--text)] shadow-sm flex items-center justify-between gap-2 border border-red-200 border-l-4 border-l-red-600">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Calendar className="w-5 h-5 text-red-700 flex-shrink-0" />
+              <div className="min-w-0 text-xs">
+                <h4 className="font-bold text-sm text-red-900 truncate">
+                  Cảnh báo đặt bàn: {bookingAlerts.latePastGrace.length} trễ ân hạn · {bookingAlerts.upcomingSoon.length} sắp đến (30p) · {bookingAlerts.expiringDepositHolds.length} chờ nhận cọc
+                </h4>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowBookingModal(true)}
+              className="bg-white hover:bg-red-100 text-red-800 text-xs font-bold px-3 py-2 rounded-lg border border-red-300 flex-shrink-0"
+            >
+              Xử lý đặt bàn
+            </button>
+          </div>
+        )}
+
+        {/* Alert Banner: Đơn chờ xác nhận từ QR */}
+        {pendingApprovalOrders.length > 0 && (
+          <div className="mb-4 bg-purple-50 rounded-xl p-3 text-purple-950 shadow-sm flex items-center justify-between gap-2 border border-purple-200 border-l-4 border-l-purple-600">
+            <div className="text-xs font-bold">
+              🟣 Có {pendingApprovalOrders.length} đơn gọi món đang chờ thu ngân xác nhận!
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const firstTable = tables.find(t => t.id === pendingApprovalOrders[0].tableId);
+                if (firstTable) setSelectedTable(firstTable);
+              }}
+              className="bg-purple-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+            >
+              Mở bàn duyệt đơn
+            </button>
+          </div>
+        )}
+
         {/* Alert Banner: Yêu cầu phục vụ / thanh toán từ khách */}
-        {statusCounts.attention > 0 && (
-          <div className="mb-4 bg-[var(--warning-soft)] rounded-xl p-3 text-[var(--text)] shadow-sm flex items-center justify-between border border-amber-200 border-l-4 border-l-amber-700">
+        {attentionBadgeCount > 0 && (
+          <div className="mb-4 bg-[var(--warning-soft)] rounded-xl p-3 text-[var(--text)] shadow-sm flex items-center justify-between gap-2 border border-amber-200 border-l-4 border-l-amber-700">
             <div className="flex items-center gap-2.5 min-w-0">
               <Bell className="w-5 h-5 text-amber-800 flex-shrink-0" />
               <div className="min-w-0">
-                <h4 className="font-bold text-sm truncate">{statusCounts.attention} bàn cần chú ý</h4>
+                <h4 className="font-bold text-sm truncate">
+                  {statusCounts.attention} bàn cần chú ý · {openServiceRequests.length} yêu cầu đang mở
+                </h4>
+                {openServiceRequests[0] && (
+                  <p className="text-xs text-amber-900 truncate">
+                    Mới nhất: <b>{openServiceRequests[0].tableName}</b> — {openServiceRequests[0].label}
+                  </p>
+                )}
               </div>
             </div>
             <button
@@ -1054,7 +1718,7 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                 </div>
               </div>
 
-              <div className="px-3 sm:px-5 pt-3">
+              <div className="px-3 sm:px-5 pt-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Lọc khu vực bàn">
                   {[
                     { id: 'all', label: 'Tất cả khu vực' },
@@ -1078,6 +1742,16 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                     </button>
                   ))}
                 </div>
+                <div className="relative min-w-[180px] flex-1 sm:flex-none">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={tableSearch}
+                    onChange={e => setTableSearch(e.target.value)}
+                    placeholder="Tìm bàn nhanh..."
+                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold outline-none focus:border-orange-500"
+                  />
+                </div>
               </div>
 
               <div className="p-2.5 sm:p-5">
@@ -1085,7 +1759,13 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                   mobileScrollMode === 'list' ? 'grid-cols-1' : 'grid-cols-2'
                 }`}>
                   {filteredTables.map(table => (
-                    <TableCard key={table.id} table={table} onClick={setSelectedTable} />
+                    <TableCard
+                      key={table.id}
+                      table={table}
+                      bookingInfo={bookingAlerts.tableBookingMap[table.id]}
+                      onClick={t => { setSelectedTransferMode(null); setSelectedTable(t); }}
+                      onQuickAction={handleTableQuickAction}
+                    />
                   ))}
                 </div>
 
@@ -1093,7 +1773,13 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                 <div className="pos-desktop-table-grid">
                   <div className="grid sm:grid-cols-3 md:grid-cols-4 gap-3">
                     {filteredTables.map(table => (
-                      <TableCard key={table.id} table={table} onClick={setSelectedTable} />
+                      <TableCard
+                        key={table.id}
+                        table={table}
+                        bookingInfo={bookingAlerts.tableBookingMap[table.id]}
+                        onClick={t => { setSelectedTransferMode(null); setSelectedTable(t); }}
+                        onQuickAction={handleTableQuickAction}
+                      />
                     ))}
                   </div>
                 </div>
@@ -1118,15 +1804,32 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
 
           {/* Sidebar */}
           <div className="space-y-4">
-            {/* Attention tables */}
-            {statusCounts.attention > 0 && (
+            {/* Attention tables & Service Requests */}
+            {(statusCounts.attention > 0 || openServiceRequests.length > 0) && (
               <div className="bg-white rounded-2xl shadow-sm border border-blue-200 overflow-hidden">
-              <div className="p-4 bg-[var(--info-soft)] border-b border-blue-100">
+              <div className="p-4 bg-[var(--info-soft)] border-b border-blue-100 flex items-center justify-between">
                 <h3 className="font-bold text-blue-900 flex items-center gap-2">
-                    <Bell className="w-4 h-4" /> Cần xử lý ngay
+                    <Bell className="w-4 h-4" /> Cần xử lý ngay ({attentionBadgeCount})
                   </h3>
                 </div>
-                <div className="p-4 space-y-2">
+                <div className="p-4 space-y-2.5">
+                  {openServiceRequests.slice(0, 6).map(req => (
+                    <div key={req.id} className="p-3 bg-blue-50/50 rounded-xl border border-blue-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-[var(--text)]">{req.tableName || `Bàn ${req.tableId}`}</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${req.status === 'acknowledged' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {req.status === 'acknowledged' ? 'Đã nhận' : 'Mới'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-blue-800 mt-0.5">{req.label || req.type} · {formatVietnamTime(req.createdAt)}</p>
+                      <div className="mt-2 flex gap-2">
+                        {req.status !== 'acknowledged' && (
+                          <button type="button" onClick={() => acknowledgeServiceRequest(req.id)} className="min-h-9 rounded-lg bg-blue-100 px-2.5 text-xs font-bold text-blue-900">Đã nhận</button>
+                        )}
+                        <button type="button" onClick={() => completeServiceRequest(req.id)} className="min-h-9 flex-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold text-white">Đã xử lý</button>
+                      </div>
+                    </div>
+                  ))}
                   {tables.filter(t => t.status === 'attention').map(t => (
                     <div
                       key={t.id}
@@ -1157,17 +1860,23 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
                 {upcomingBookings.length === 0 ? (
                   <p className="text-gray-400 text-sm text-center py-4">Không có đặt bàn</p>
                 ) : (
-                  upcomingBookings.map(booking => (
-                    <div key={booking.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl">
-                      <div className="min-w-12 h-8 bg-[var(--brand-soft)] text-[#8A3100] rounded-lg flex items-center justify-center font-bold text-xs flex-shrink-0 px-1">
-                        {booking.time}
+                  upcomingBookings.map(booking => {
+                    const stMeta = getBookingStatusMeta(booking.status);
+                    return (
+                      <div key={booking.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="min-w-12 h-8 bg-[var(--brand-soft)] text-[#8A3100] rounded-lg flex items-center justify-center font-bold text-xs flex-shrink-0 px-1">
+                          {booking.time}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="font-semibold text-dark-900 text-sm truncate">{booking.name}</p>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold border ${stMeta.badgeClass}`}>{stMeta.label}</span>
+                          </div>
+                          <p className="text-gray-500 text-xs">{booking.date} · {(booking.adults || 0) + (booking.children || 0)} khách · {booking.note || booking.notes || 'Không ghi chú'}</p>
+                        </div>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-dark-900 text-sm truncate">{booking.name}</p>
-                        <p className="text-gray-500 text-xs">{booking.adults + booking.children} khách · {booking.note || 'Không có ghi chú'}</p>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1179,8 +1888,83 @@ const POSDashboard = ({ user, onSwitchCustomer }) => {
         <TableDetailPanel
           table={tables.find(t => t.id === selectedTable.id) || selectedTable}
           isManager={isManager}
-          onClose={() => setSelectedTable(null)}
+          initialTransferMode={selectedTransferMode}
+          onClose={() => { setSelectedTable(null); setSelectedTransferMode(null); }}
         />
+      )}
+
+      {/* Modal tạo đơn theo kênh (Mang về / Giao hàng / Tại quầy) */}
+      {showChannelModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowChannelModal(false)}>
+          <form
+            onClick={e => e.stopPropagation()}
+            onSubmit={e => {
+              e.preventDefault();
+              if (createChannelOrder(channelForm)) {
+                setChannelForm({ channel: 'takeaway', customerName: '', phone: '', address: '', pickupTime: '', note: '', urgent: false, items: [] });
+                setShowChannelModal(false);
+              }
+            }}
+            className="bg-white rounded-3xl p-5 max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-3 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="font-black text-base">Tạo đơn Mang về / Giao hàng / Tại quầy</h3>
+              <button type="button" onClick={() => setShowChannelModal(false)} className="p-1 rounded-lg bg-gray-100"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {ORDER_CHANNELS.filter(c => c.id !== 'dinein').map(ch => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setChannelForm(f => ({ ...f, channel: ch.id }))}
+                  className={`py-2 rounded-xl border-2 font-bold ${channelForm.channel === ch.id ? 'border-orange-500 bg-orange-50 text-orange-800' : 'border-gray-200 bg-gray-50'}`}
+                >
+                  {ch.icon} {ch.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="text" required placeholder="Tên khách *" value={channelForm.customerName} onChange={e => setChannelForm(f => ({ ...f, customerName: e.target.value }))} className="px-3 py-2 border rounded-xl font-bold" />
+              <input type="tel" placeholder="SĐT khách" value={channelForm.phone} onChange={e => setChannelForm(f => ({ ...f, phone: e.target.value }))} className="px-3 py-2 border rounded-xl font-bold" />
+              {channelForm.channel === 'takeaway' && (
+                <input type="text" placeholder="Giờ nhận (VD: 19:30)" value={channelForm.pickupTime} onChange={e => setChannelForm(f => ({ ...f, pickupTime: e.target.value }))} className="col-span-2 px-3 py-2 border rounded-xl" />
+              )}
+              {channelForm.channel === 'delivery' && (
+                <input type="text" required placeholder="Địa chỉ giao hàng *" value={channelForm.address} onChange={e => setChannelForm(f => ({ ...f, address: e.target.value }))} className="col-span-2 px-3 py-2 border rounded-xl" />
+              )}
+            </div>
+            <div className="space-y-1.5 max-h-48 overflow-y-auto border rounded-xl p-2 bg-gray-50">
+              {menuItems.filter(m => m.available !== false).map(m => {
+                const existing = channelForm.items.find(it => it.itemId === m.id);
+                return (
+                  <div key={m.id} className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border">
+                    <span className="font-bold truncate">{m.name} ({formatPrice(m.price)})</span>
+                    {existing ? (
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => setChannelForm(f => ({ ...f, items: f.items.map(it => it.itemId === m.id ? { ...it, quantity: it.quantity - 1 } : it).filter(it => it.quantity > 0) }))} className="w-6 h-6 bg-gray-100 rounded font-bold">-</button>
+                        <span className="w-5 text-center font-black">{existing.quantity}</span>
+                        <button type="button" onClick={() => setChannelForm(f => ({ ...f, items: f.items.map(it => it.itemId === m.id ? { ...it, quantity: it.quantity + 1 } : it) }))} className="w-6 h-6 bg-orange-500 text-white rounded font-bold">+</button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => setChannelForm(f => ({ ...f, items: [...f.items, { itemId: m.id, name: m.name, category: m.category, price: m.price, quantity: 1, station: m.station }] }))} className="px-2 py-1 rounded bg-orange-50 border border-orange-200 font-bold text-orange-800">+ Thêm</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <input type="text" placeholder="Ghi chú đơn..." value={channelForm.note} onChange={e => setChannelForm(f => ({ ...f, note: e.target.value }))} className="w-full px-3 py-2 border rounded-xl" />
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 font-bold text-red-700 cursor-pointer">
+                <input type="checkbox" checked={channelForm.urgent} onChange={e => setChannelForm(f => ({ ...f, urgent: e.target.checked }))} className="accent-red-600" />
+                Đánh dấu đơn gấp 🚨
+              </label>
+              <span className="font-black text-sm text-orange-600">
+                Tổng: {formatPrice(channelForm.items.reduce((s, it) => s + it.price * it.quantity, 0))}
+              </span>
+            </div>
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 text-white font-black">Gửi đơn xuống bếp</button>
+          </form>
+        </div>
       )}
 
       {/* Modal Quản lý Thực đơn CRUD */}

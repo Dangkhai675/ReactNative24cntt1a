@@ -23,6 +23,7 @@ const CustomerMemberModal = ({
 }) => {
   const [phoneInput, setPhoneInput] = useState(activeMember?.phone || '');
   const [newName, setNewName] = useState('');
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
 
   useEffect(() => {
@@ -53,9 +54,10 @@ const CustomerMemberModal = ({
 
   const handleRegister = (e) => {
     e.preventDefault();
-    if (!newName.trim() || !phoneInput.trim()) return;
-    onRegisterMember({ name: newName, phone: phoneInput });
+    if (!newName.trim() || !phoneInput.trim() || !consentAgreed) return;
+    onRegisterMember({ name: newName, phone: phoneInput, consentAccepted: consentAgreed });
     setShowRegister(false);
+    setConsentAgreed(false);
   };
 
   const tierCfg = activeMember ? (TIER_STYLES[activeMember.tier] || TIER_STYLES.bronze) : null;
@@ -148,7 +150,20 @@ const CustomerMemberModal = ({
                 placeholder="Nhập họ tên của bạn..."
                 className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${darkMode ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-gray-200'}`}
               />
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black btn-press">
+              <label className="flex items-start gap-2 text-[11px] leading-snug cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consentAgreed}
+                  onChange={e => setConsentAgreed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-emerald-600"
+                />
+                <span>Tôi đồng ý cho nhà hàng lưu số điện thoại và họ tên để tích điểm thành viên và gửi ưu đãi.</span>
+              </label>
+              <button
+                type="submit"
+                disabled={!consentAgreed}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-black btn-press"
+              >
                 Kích hoạt thẻ Thành viên (Miễn phí)
               </button>
             </form>
@@ -193,7 +208,7 @@ const CustomerMemberModal = ({
           <div className="space-y-2">
             <h4 className="text-xs font-black flex items-center gap-1.5">
               <Gift className="w-4 h-4 text-orange-500" />
-              <span>Voucher đã quay trúng & Khuyến mãi ({wonVouchers.length})</span>
+              <span>Ví Voucher ({wonVouchers.length})</span>
             </h4>
             {wonVouchers.length === 0 ? (
               <p className={`text-xs text-center py-4 rounded-2xl border ${subBg} ${textMuted}`}>
@@ -203,6 +218,8 @@ const CustomerMemberModal = ({
               <div className="space-y-2">
                 {wonVouchers.map(v => {
                   const isApplied = appliedDiscount?.code === v.code;
+                  const isExpired = v.expiresAt && new Date(v.expiresAt).getTime() < Date.now();
+                  const expiryLabel = v.expiresAt ? new Date(v.expiresAt).toLocaleDateString('vi-VN') : '';
                   return (
                     <div
                       key={v.id}
@@ -225,18 +242,21 @@ const CustomerMemberModal = ({
                             : v.type === 'discount'
                             ? `Giảm ${v.value}% hóa đơn`
                             : 'Tặng 1 món tráng miệng tại bàn'}
+                          {expiryLabel ? ` · HSD: ${expiryLabel}` : ''}
+                          {v.phone ? ` · SĐT ${v.phone}` : v.tableSessionId ? ' · Gắn phiên bàn' : ''}
                         </p>
                       </div>
                       <button
                         type="button"
+                        disabled={isExpired}
                         onClick={() => onApplyVoucher?.(v)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-black flex-shrink-0 btn-press ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black flex-shrink-0 btn-press disabled:opacity-40 ${
                           isApplied
                             ? 'bg-emerald-600 text-white'
                             : 'bg-orange-500 hover:bg-orange-600 text-white'
                         }`}
                       >
-                        {isApplied ? '✓ Đã áp' : 'Áp dụng'}
+                        {isExpired ? 'Hết hạn' : isApplied ? '✓ Đã áp' : 'Áp dụng'}
                       </button>
                     </div>
                   );

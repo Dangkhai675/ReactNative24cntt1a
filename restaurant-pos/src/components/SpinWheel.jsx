@@ -12,13 +12,17 @@ const DEFAULT_PRIZES = [
   { id: 8, label: 'Giảm 5%', color: '#4ECDC4', type: 'discount', value: 5 },
 ];
 
-export const SpinWheel = ({ onClose, onWin, prizes }) => {
+export const SpinWheel = ({ onClose, onWin, prizes, alreadySpun = false, lockedPrize = null }) => {
   const prizeList = prizes && prizes.length > 0 ? prizes : DEFAULT_PRIZES;
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState(null);
   const [rotation, setRotation] = useState(0);
-  const [hasSpun, setHasSpun] = useState(false);
+  const [hasSpun, setHasSpun] = useState(Boolean(alreadySpun));
   const [pendingPrize, setPendingPrize] = useState(null);
+
+  useEffect(() => {
+    if (alreadySpun) setHasSpun(true);
+  }, [alreadySpun]);
 
   const timerRef = useRef(null);
 
@@ -291,7 +295,7 @@ export const SpinWheel = ({ onClose, onWin, prizes }) => {
             }`}
           >
             {hasSpun ? (
-              'Bạn đã sử dụng hết lượt quay hôm nay'
+              lockedPrize ? `Đã quay phiên này: ${lockedPrize.label}` : 'Bạn đã sử dụng hết lượt quay phiên bàn này'
             ) : spinning ? (
               <>
                 <Sparkles className="w-5 h-5 animate-spin" />
